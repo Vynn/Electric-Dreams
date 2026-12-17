@@ -1,7 +1,8 @@
 # Plan: GitHub and CI for Electric Dreams
 
 Status: approved. The milestone 1 trial is written (`.github/workflows/ci.yml`: schema,
-pack, shell-50, shell-51) and not yet run. See "Trial notes" at the end.
+pack, shell-50, shell-51) and running; the Shell jobs don't pass yet. See "Trial notes"
+at the end.
 Repo: public, on GitHub. The maintainer creates the repo, pushes, merges and tags.
 
 ## 1. Checks on every push and pull request
@@ -129,4 +130,14 @@ failed before the extension loaded: Shell connects to the system D-Bus while sta
 (`js/misc/loginManager.js`, `js/misc/timeLimitsManager.js`) and exited with "Could not
 connect: No such file or directory", because the container had only a session bus.
 `run-shell-test.sh` now starts an empty system bus first (`dbus-daemon --system --fork`).
+
+Second run (2026-12-17, run 50001348133): `schema` and `pack` passed. Shell now starts
+on both GNOME 50.1 and 51.0 (software rendering, one virtual monitor), which answers the
+software-rendering question above for startup. Both Shell jobs then failed before the
+extension loaded: `/run/systemd/seats` exists in the container, so Shell
+(`haveSystemd()` in `js/misc/loginManager.js`) asks the system bus to start logind,
+which can't run there, and exits. `run-shell-test.sh` now removes that folder first, so
+Shell uses its built-in stand-in for logind. A mock logind (`python3-dbusmock`) is the
+fallback if Shell changes that check. Shell also warns that Xwayland isn't installed;
+that isn't fatal.
 

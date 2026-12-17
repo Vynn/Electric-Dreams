@@ -26,10 +26,17 @@ gnome-shell --version
 
 # GNOME Shell connects to the system D-Bus while starting (login manager, time limits)
 # and gives up if there is none; a container has only the session bus that
-# dbus-run-session starts below. An empty system bus should be enough, with services
-# missing from it (logind and so on) only producing warnings; not yet confirmed.
+# dbus-run-session starts below. An empty system bus is enough for the time limits.
 mkdir -p /run/dbus
 dbus-daemon --system --fork
+
+# Shell decides whether logind exists by checking for /run/systemd/seats
+# (haveSystemd() in js/misc/loginManager.js, the same at 50.0 and 51.0). If the folder
+# exists, Shell asks the system bus for logind, which can't start in a container, and
+# Shell exits. Without the folder Shell uses its built-in stand-in for logind.
+# This relies on that check: if Shell changes it, this job fails and needs another way
+# (for example a mock logind).
+rm -rf /run/systemd/seats
 
 # Mutter needs a private runtime dir for its Wayland socket.
 XDG_RUNTIME_DIR="$(mktemp -d)"
