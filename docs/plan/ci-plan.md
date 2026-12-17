@@ -1,6 +1,7 @@
 # Plan: GitHub and CI for Electric Dreams
 
-Status: approved. No workflow files written yet (they come in change list 2).
+Status: approved. The milestone 1 trial is written (`.github/workflows/ci.yml`: schema,
+pack, shell-50, shell-51) and not yet run. See "Trial notes" at the end.
 Repo: public, on GitHub. The maintainer creates the repo, pushes, merges and tags.
 
 ## 1. Checks on every push and pull request
@@ -104,3 +105,22 @@ SECURITY.md
 - `gnome-shell --wayland --headless --virtual-monitor WxH` in use:
   https://bbs.archlinux.org/viewtopic.php?id=280176
 - Ubuntu 26.10 ships GNOME 51: https://phoronix.com/news/Ubuntu-26.10-Released
+
+## Trial notes (milestone 1)
+
+Found while checking sources on 2026-12-16, before the first run:
+
+- GNOME Shell ships `gnome-shell-test-tool` (in Ubuntu 26.04's `gnome-shell` package).
+  With `--headless --extension <zip> <script>` it starts Shell headless on a 1280×720
+  virtual monitor, with a throwaway home, installs and enables the extension, and runs an
+  automation script inside Shell. A failing script makes Shell exit with an error code.
+  The trial uses this in place of the test-only driver extension in section 2. The driver
+  stays the fallback if the tool doesn't work in a container.
+- The tool expects an existing D-Bus session, so CI wraps it in `dbus-run-session`.
+- Mutter lets a test reset its idle time over D-Bus when `MUTTER_DEBUG_RESET_IDLETIME`
+  is set. The smoke script uses that to stand in for a key press.
+- The container has no gnome-session, so the idle inhibitor can't be taken there (the
+  extension logs a warning). Inhibitor behaviour is covered by the manual tests.
+- Lint, unit, CodeQL, Dependabot, the release workflow and `SECURITY.md` come later
+  (milestones 2 and 8).
+

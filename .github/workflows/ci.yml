@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Checks on every push and pull request (docs/plan/ci-plan.md).
+# Milestone 1 trial: schema, pack, and a headless GNOME Shell smoke test on GNOME 50
+# (Ubuntu 26.04) and 51 (Ubuntu 26.10). Lint, unit tests, CodeQL and releases come later.
+#
+# Actions are GitHub's own, pinned to the commit of a release:
+#   actions/checkout v7.0.1, actions/upload-artifact v7.0.2
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install glib-compile-schemas
+        run: apt-get update && apt-get install -y --no-install-recommends libglib2.0-bin
+      - name: Check the schema
+        run: glib-compile-schemas --strict --dry-run extension/schemas
+
+  pack:
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install gnome-extensions
+        run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gnome-shell
+      - name: Pack
+        run: tools/pack.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: electric-dreams-extension
+          path: build/*.shell-extension.zip
+          if-no-files-found: error
+
+  shell:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: shell-50
+            image: ubuntu:26.04
+          - name: shell-51
+            image: ubuntu:26.10
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Headless Shell smoke test
+        run: tests/shell/run-shell-test.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.name }}-log
+          path: build/shell-test.log
+          if-no-files-found: ignore

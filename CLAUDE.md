@@ -8,9 +8,12 @@ differ.
 
 - A screensaver as a pure GNOME Shell extension, for GNOME Shell 50 and 51.
 - Extension ID (UUID): `electric-dreams@vynn.github.io`. Public and permanent.
+- Public repository: https://github.com/Vynn/Electric-Dreams. The owner pushes.
 - Plans: `docs/plan/shell-extension-plan.md` and `docs/plan/ci-plan.md`. Research and
   sources: `docs/research/gnome-shell-extension.md`.
 - `prototype/` is the browser prototype, kept as a reference. No new work goes into it.
+- Versions: milestone 1 = 0.2.0 through milestone 8 = 0.9.0; 1.0.0 = first
+  extensions.gnome.org release.
 
 ## Rules for extension code
 
@@ -24,23 +27,34 @@ differ.
   - No `Clutter`, `St`, `Meta` or `Shell` in `prefs.js`.
   - `enable()` and `disable()` stay synchronous.
   - No bundled binaries, no subprocesses, no telemetry.
-- **Verify every API against GNOME 50 and 51 before using it**, in the documentation or
-  the source for each version. Say where it was checked. Review rejects code that calls
-  APIs that don't exist.
+- **Verify every API against GNOME 50 and 51 before using it**, in the source for each
+  version, and add it to the "APIs checked" table in `docs/development.md`. GNOME's
+  GitHub mirror (`raw.githubusercontent.com/GNOME/<project>/<tag>/…`) serves raw files;
+  GitLab's raw URLs refuse automated requests. Review rejects code that calls APIs that
+  don't exist.
 - **50/51 differences live only in `extension/lib/compat.js`**, chosen by checking
   whether an API exists, not by version number.
+- **No test hooks in the shipped extension.** Tests use Shell's own objects and settings.
 - Every source file starts with `SPDX-License-Identifier: GPL-3.0-or-later` in a comment.
 
-## Tests
+## Tests and commands
 
-- Prototype: open `prototype/tests/index.html` in a browser; the title ends in PASS or
-  FAIL.
-- Extension unit tests: plain `gjs`, no Shell needed. The command comes with milestone 2.
-- Nested session: `dbus-run-session gnome-shell --devkit` (needs `mutter-dev-bin`).
+- Pack: `tools/pack.sh`. Schema: `glib-compile-schemas --strict --dry-run extension/schemas`.
+- Syntax check without Shell: `gjs -m <file>` reports a SyntaxError if there is one; an
+  ImportError for a `resource:///org/gnome/shell/…` path is expected outside Shell.
+- Nested session: `tools/nested.sh` (needs `mutter-dev-bin`). Opens a window on the
+  owner's desktop: the owner runs it, or Claude asks first.
+- Own session: `tools/install-dev.sh` and `tools/uninstall-dev.sh` write outside the
+  project, so only the owner runs them.
 - Shell log: `journalctl --user -f -o cat /usr/bin/gnome-shell`.
+- CI smoke test: `tests/shell/run-shell-test.sh` runs apt as root; CI containers only.
+- Prototype: open `prototype/tests/index.html` in a browser; the title ends in PASS or
+  FAIL. In Claude's browser pane, the pane must be on screen or one timing test fails.
 
-What only a real session can show goes in a manual checklist in `docs/`.
+What only a real session can show goes in `docs/manual-tests.md`.
 
 ## Release titles
 
-Theme: not chosen yet. The owner picks it, and it is recorded here.
+Theme: mainly Philip K. Dick (novels, stories, characters, ideas), plus Blade Runner and
+80s synth-pop. Nothing that echoes "Electric Sheep", to keep clear of the existing
+Electric Sheep screensaver project.

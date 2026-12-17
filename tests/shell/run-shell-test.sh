@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Headless GNOME Shell smoke test, for CI. It installs packages with apt and expects to
+# run as root in a throwaway Ubuntu container (ubuntu:26.04 for GNOME 50, ubuntu:26.10
+# for GNOME 51). Don't run it on your own machine; tools/nested.sh is the local way.
+#
+# Fails if the test script fails or times out, or if Shell's log has a JS error or
+# warning, or a critical message, that names Electric Dreams. Other warnings are
+# expected: the container has no gnome-session, NetworkManager, UPower and so on.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+log="$root/build/shell-test.log"
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+# The CI plan's first open question is exactly which packages a headless Shell needs;
+# this is the starting guess: libgl1-mesa-dri for software rendering, libglib2.0-bin
+# for glib-compile-schemas (gnome-extensions install compiles the schema with it).
+apt-get install -y --no-install-recommends \
+    gnome-shell dbus libgl1-mesa-dri libglib2.0-bin python3 ca-certificates
+
+gnome-shell --version
+"$root/tools/pack.sh"
+
+# Mutter needs a private runtime dir for its Wayland socket.
+XDG_RUNTIME_DIR="$(mktemp -d)"
+chmod 700 "$XDG_RUNTIME_DIR"
+export XDG_RUNTIME_DIR
+
+# Lets tests/shell/smoke.js stand in for user activity (see resetIdletime() there).
+export MUTTER_DEBUG_RESET_IDLETIME=1
+
+status=0
+timeout 300 dbus-run-session -- gnome-shell-test-tool --headless \
+    --extension "$root/build/electric-dreams@vynn.github.io.shell-extension.zip" \
+    "$root/tests/shell/smoke.js" >"$log" 2>&1 || status=$?
+cat "$log"
+
+if [ "$status" -ne 0 ]; then
+    echo "FAIL: the Shell test exited with status $status (124 means it timed out)"
+fi
+if grep -E 'JS ERROR|JS WARNING|CRITICAL' "$log" | grep -qi 'electric'; then
+    echo "FAIL: Shell's log has an error or warning naming Electric Dreams:"
+    grep -E 'JS ERROR|JS WARNING|CRITICAL' "$log" | grep -i 'electric'
+    status=1
+fi
+if ! grep -q 'smoke: passed' "$log"; then
+    echo "FAIL: the test script didn't reach the end"
+    status=1
+fi
+exit "$status"

@@ -1,6 +1,6 @@
 # Plan: Electric Dreams as a GNOME Shell extension
 
-Status: approved. No code has been written.
+Status: approved. Milestone 1 written (not yet run in GNOME Shell); see ROADMAP.md.
 Targets: GNOME Shell 50 and 51 (Ubuntu 26.04 ships 50).
 Background: [../research/gnome-shell-extension.md](../research/gnome-shell-extension.md).
 
@@ -28,12 +28,12 @@ Out of version 1:
 idle for N minutes (Meta.IdleMonitor watch)
   -> skip if an idle inhibitor is active
   -> build one actor per monitor, add them above everything in Shell's UI
-  -> Main.pushModal() to take keyboard and pointer (if that fails, do not show)
+  -> Main.pushModal() to take keyboard and pointer (it can't report failure in 50 or 51)
   -> take our own idle inhibitor so GNOME doesn't blank under us
   -> player starts the first module on every monitor
 any input (user-active watch, or an event on the modal actor)
   -> fade out, popModal, release inhibitor, destroy actors
-run time M reached
+run time M reached (milestone 6; milestone 1 runs until input)
   -> if lock is enabled: Main.screenShield.lock(true)
   -> release our inhibitor so GNOME blanks as usual, then tear down
 ```
@@ -136,7 +136,8 @@ Reduced motion follows GNOME's setting: slower movement and longer fades, not ze
 - **Unit tests:** registry, context, player and timebase run under plain `gjs` with
   stub actors. GJS comes with GNOME, so nothing extra to install.
 - **On your machine (GNOME 50):** a nested devkit session
-  (`dbus-run-session gnome-shell --devkit`) needs the `mutter-dev-bin` package. Without
+  (`dbus-run-session gnome-shell --devkit --wayland`, or `tools/nested.sh`) needs the
+  `mutter-dev-bin` package. Without
   it, testing means installing the extension and logging out and in.
 - **GNOME 51:** needs a machine or VM running 51 (for example Ubuntu 26.10). Until then
   the 51 path in `compat.js` is untested, and the README says so.
@@ -153,11 +154,13 @@ Reduced motion follows GNOME's setting: slower movement and longer fades, not ze
 ## 10. Milestones
 
 1. Skeleton: enable/disable, idle trigger, per-monitor overlay with a plain colour,
-   dismiss, inhibitor, tear-down. Proves the session side.
+   dismiss, inhibitor, tear-down. Runs until input, with no time limit, for testing.
+   Proves the session side.
 2. Core port: registry, context, player, timebase, with unit tests.
 3. Clock module.
 4. `compat.js` shader path and the Aurora module.
 5. Orbits module.
-6. Preferences window and Preview now.
+6. Preferences window and Preview now, and the hand-over after the run time (default
+   30 minutes).
 7. Spanning across monitors.
 8. Packaging and a check against the extensions.gnome.org review rules.

@@ -118,6 +118,16 @@ Module by module:
 3. Spanned slices on mixed-scale and mixed-refresh monitors.
 4. Shader cost on the target GPU.
 
+## Corrections (2026-12-16, from the source checks for milestone 1)
+
+- **Idle watches and inhibitors: confirmed.** In Mutter 50 and 51 a plain idle watch
+  pauses while gnome-session reports an idle inhibitor (`src/backends/meta-idle-monitor.c`).
+- **`pushModal` can't fail visibly.** In Shell 50 and 51 `Main.pushModal()` returns a
+  `Clutter.Grab` and doesn't check it; Clutter has no grab-state query. A later grab can
+  revoke ours. So "handle `pushModal` failing" above doesn't apply.
+- **Nested session command.** gjs.guide gives `dbus-run-session gnome-shell --devkit
+  --wayland` for GNOME 49 and later.
+
 ## Sources
 
 - Review guidelines: https://gjs.guide/extensions/review-guidelines/review-guidelines.html

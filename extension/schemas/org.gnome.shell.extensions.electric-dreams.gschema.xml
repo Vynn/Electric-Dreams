@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.electric-dreams"
+          path="/org/gnome/shell/extensions/electric-dreams/">
+    <key name="idle-delay" type="u">
+      <default>180</default>
+      <range min="10" max="7200"/>
+      <summary>Idle time before the screensaver starts</summary>
+      <description>Seconds without keyboard or pointer input before the screensaver starts. Keep it shorter than GNOME's own screen blank delay, or GNOME blanks the screen first.</description>
+    </key>
+  </schema>
+</schemalist>

@@ -13,6 +13,7 @@ Thumbs.db
 .idea/
 
 # Build output (extension bundles, compiled schemas)
+build/
 *.zip
 *.shell-extension.zip
 schemas/gschemas.compiled
