@@ -124,3 +124,9 @@ Found while checking sources on 2026-12-16, before the first run:
 - Lint, unit, CodeQL, Dependabot, the release workflow and `SECURITY.md` come later
   (milestones 2 and 8).
 
+First run (2026-12-17, run 50000293815): `schema` and `pack` passed. Both Shell jobs
+failed before the extension loaded: Shell connects to the system D-Bus while starting
+(`js/misc/loginManager.js`, `js/misc/timeLimitsManager.js`) and exited with "Could not
+connect: No such file or directory", because the container had only a session bus.
+`run-shell-test.sh` now starts an empty system bus first (`dbus-daemon --system --fork`).
+

@@ -24,6 +24,13 @@ apt-get install -y --no-install-recommends \
 gnome-shell --version
 "$root/tools/pack.sh"
 
+# GNOME Shell connects to the system D-Bus while starting (login manager, time limits)
+# and gives up if there is none; a container has only the session bus that
+# dbus-run-session starts below. An empty system bus should be enough, with services
+# missing from it (logind and so on) only producing warnings; not yet confirmed.
+mkdir -p /run/dbus
+dbus-daemon --system --fork
+
 # Mutter needs a private runtime dir for its Wayland socket.
 XDG_RUNTIME_DIR="$(mktemp -d)"
 chmod 700 "$XDG_RUNTIME_DIR"
