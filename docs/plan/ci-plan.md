@@ -1,8 +1,7 @@
 # Plan: GitHub and CI for Electric Dreams
 
-Status: approved. The milestone 1 trial is written (`.github/workflows/ci.yml`: schema,
-pack, shell-50, shell-51) and running; the Shell jobs don't pass yet. See "Trial notes"
-at the end.
+Status: approved. The milestone 1 trial (`.github/workflows/ci.yml`: schema, pack,
+shell-50, shell-51) passes on GitHub since 2026-12-17. See "Trial notes" at the end.
 Repo: public, on GitHub. The maintainer creates the repo, pushes, merges and tags.
 
 ## 1. Checks on every push and pull request
@@ -39,15 +38,18 @@ Keeping the driver separate means the shipped extension has no test hooks in it.
 only thing Electric Dreams needs is a small, documented way to start a preview, which
 the preferences window needs anyway.
 
-Not yet confirmed (the first CI work is a spike to settle these):
-- That `--headless --virtual-monitor` still starts cleanly in a GNOME 50 and 51
-  container without systemd. Missing system services (NetworkManager, UPower and so on)
-  will log warnings; the test only fails on lines that name Electric Dreams.
-- That shaders compile and draw with software rendering (Mesa llvmpipe), since runners
-  have no GPU. If they don't, the test still catches load and API errors; shader output
-  then gets checked by hand on real hardware.
-- The cleanest way for the driver to make Shell quit at the end. Fallback: the job
-  kills Shell after a timeout and judges by the result file and log.
+Open questions from the plan, and where they stand after the milestone 1 trial:
+- Answered (2026-12-17): headless Shell starts cleanly in a GNOME 50.1 and 51.0
+  container without systemd, given an empty system bus and no `/run/systemd/seats`
+  folder (see "Trial notes"). Missing system services (NetworkManager, UPower and so on)
+  log warnings; the test only fails on lines that name Electric Dreams.
+- Still open, until there are shaders (milestone 4): that shaders compile and draw with
+  software rendering (Mesa llvmpipe), since runners have no GPU. Shell itself starts
+  and draws with it. If shaders don't, the test still catches load and API errors;
+  shader output then gets checked by hand on real hardware.
+- Answered (2026-12-17): `gnome-shell-test-tool` makes Shell quit by itself when the
+  automation script ends, with an error code if the script failed. No timeout kill is
+  needed; `run-shell-test.sh` keeps a 300-second limit as a guard.
 
 ## 3. Releases
 
@@ -141,3 +143,13 @@ Shell uses its built-in stand-in for logind. A mock logind (`python3-dbusmock`) 
 fallback if Shell changes that check. Shell also warns that Xwayland isn't installed;
 that isn't fatal.
 
+Third run (2026-12-17, run 50084937744): all four jobs passed. On GNOME Shell 50.1 and
+51.0 the smoke test saw the saver show after the idle delay, close after simulated
+activity, go away when the extension was disabled while it showed, and show again after
+re-enabling. Simulated activity (`ResetIdletime` at `/org/gnome/Mutter/IdleMonitor/Core`)
+works on 50.1 as well as 51.0. Expected warnings: the extension can't take its idle
+inhibitor (no gnome-session in the container), Xwayland is missing, and on 51.0 a
+background image file is missing. Not shown by this run: whether the pointer checks
+mean anything headless. If the session starts with no visible pointer, they pass
+whatever the extension does. `smoke.js` now logs the pointer's starting state, so the
+next run shows it. Pointer hiding is confirmed in the nested and real sessions.

@@ -5,16 +5,18 @@ covers every monitor with slow, animated modules (a clock, a drifting colour fie
 disc of turning rings) and gets out of the way on any key, click or pointer movement.
 After a set run time it hands over to GNOME's own screen blanking and lock.
 
-**Status:** pre-release. Milestone 1 (the skeleton) is written but hasn't yet run in
-GNOME Shell. It shows a plain dark field on every monitor, with no animation yet, and
-runs until you touch the keyboard or mouse: there is no time limit, so while it shows,
-GNOME doesn't blank the screen. Current version: 0.1.0, the browser prototype.
+**Status:** pre-release. Milestone 1 (the skeleton) is done but not yet released. It
+has passed every manual test on GNOME 50.1 and an automated test on GNOME 50.1 and 51.0.
+It shows a plain dark field on every monitor, with no animation yet, and hides the
+pointer. It runs until you touch the keyboard or mouse: there is no time limit, so while
+it shows, GNOME doesn't blank the screen. Current version: 0.1.0, the browser prototype.
 
 ## Supported GNOME versions
 
-GNOME Shell 50 (Ubuntu 26.04 LTS) and 51, on Wayland. The extension will be tested on
-GNOME 50 first; until it has run on a GNOME 51 machine, the GNOME 51 code path is
-untested.
+GNOME Shell 50 (Ubuntu 26.04 LTS) and 51, on Wayland. GNOME 50 is tested by hand on a
+real desktop and automatically on every push. GNOME 51 is only tested automatically, in
+a headless session with no screen or real input, so it hasn't been tried on a GNOME 51
+desktop yet.
 
 ## Requirements
 

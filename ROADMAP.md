@@ -11,18 +11,20 @@ Each milestone is a minor version: milestone 1 is 0.2.0, through milestone 8 at 
 
 Proves the session side. Code written 2026-12-16. Shows and closes as intended in a
 nested GNOME 50.1 session, and passes every manual test in the real session on GNOME
-50.1 (2026-12-17); not yet tried on GNOME 51 or in CI.
+50.1 (2026-12-17). The CI smoke test passes on GNOME 50.1 and 51.0 (2026-12-17); not yet
+tried on a GNOME 51 desktop.
 
-- [ ] `enable()` and `disable()`
-- [ ] Idle trigger, which waits while an app holds an idle inhibitor
-- [ ] One overlay per monitor, showing a plain colour
-- [ ] Dismiss on any key, click or pointer movement
-- [ ] Mouse pointer hidden while the saver shows, back at once on input
-- [ ] Own idle inhibitor while showing, released on dismiss
-- [ ] Runs until input, with no time limit (for testing; the hand-over comes in milestone 6)
-- [ ] Clean tear-down: everything made in `enable()` is gone after `disable()`
-- [ ] CI trial: schema, pack and headless Shell smoke tests on GNOME 50 and 51, run on
-      GitHub, with the [CI plan](docs/plan/ci-plan.md)'s open questions settled
+- [x] `enable()` and `disable()`
+- [x] Idle trigger, which waits while an app holds an idle inhibitor
+- [x] One overlay per monitor, showing a plain colour
+- [x] Dismiss on any key, click or pointer movement
+- [x] Mouse pointer hidden while the saver shows, back at once on input
+- [x] Own idle inhibitor while showing, released on dismiss
+- [x] Runs until input, with no time limit (for testing; the hand-over comes in milestone 6)
+- [x] Clean tear-down: everything made in `enable()` is gone after `disable()`
+- [x] CI trial: schema, pack and headless Shell smoke tests on GNOME 50 and 51, run on
+      GitHub, with the [CI plan](docs/plan/ci-plan.md)'s open questions settled. One
+      question stays open until there are shaders: it moves to milestone 4
 
 ## Milestone 2: Core port, 0.3.0 (not released)
 
@@ -38,6 +40,8 @@ nested GNOME 50.1 session, and passes every manual test in the real session on G
 
 - [ ] Shader path in `compat.js` for GNOME 50 and 51
 - [ ] Aurora module
+- [ ] CI: shaders compile and draw with software rendering, or their output is checked
+      by hand on real hardware (the open question from the CI plan)
 
 ## Milestone 5: Orbits module, 0.6.0 (not released)
 

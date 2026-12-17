@@ -75,10 +75,12 @@ export async function run() {
         throw new Error(`${UUID} isn't loaded and enabled`);
     extension.stateObj.getSettings().set_uint('idle-delay', IDLE_DELAY);
 
-    console.log('smoke: waiting for the saver');
     // Compared with the state before, not assumed visible: a headless Shell might start
-    // with the pointer hidden for reasons of its own.
+    // with the pointer hidden for reasons of its own. Logged because, if it starts
+    // hidden, the pointer checks below pass whatever the extension does.
     const pointerBefore = pointerVisible();
+    console.log(`smoke: pointer visible before the saver: ${pointerBefore}`);
+    console.log('smoke: waiting for the saver');
     await waitFor('the saver to show', overlayShowing, SHOW_TIMEOUT);
     check('the pointer is hidden while the saver shows', !pointerVisible());
 

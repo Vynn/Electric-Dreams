@@ -81,7 +81,9 @@ A nested session prints to the terminal it was started from.
   extension is disabled while it shows, and work again after re-enabling. Activity is
   simulated by resetting Mutter's idle time over D-Bus, which Mutter only allows when
   `MUTTER_DEBUG_RESET_IDLETIME` is set. The run fails on any `JS ERROR`, `JS WARNING` or
-  critical log line naming Electric Dreams.
+  critical log line naming Electric Dreams. So that Shell starts in a container without
+  systemd, the script first starts an empty system bus and removes `/run/systemd/seats`
+  (the [CI plan](plan/ci-plan.md)'s trial notes say why).
   `tests/shell/run-shell-test.sh` installs packages with apt, so it's for CI containers
   only. Docker could run the same containers here; not set up yet.
 - **Manual:** [manual-tests.md](manual-tests.md).
@@ -146,16 +148,17 @@ noted.
 | `Clutter.Actor.ease({duration, mode, onStopped})` | `overlay.js` | gnome-shell `js/ui/environment.js` | yes | yes |
 | `gnome-shell-test-tool --headless --extension`; automation script `run()` and `METRICS`; `Scripting.sleep`, `waitLeisure` | `tests/shell/` | gnome-shell `src/gnome-shell-test-tool.in`, `js/ui/scripting.js` | yes | yes |
 | `Main.extensionManager.lookup`, `enableExtension`, `disableExtension`, `.stateObj` | `tests/shell/smoke.js` | gnome-shell `js/ui/extensionSystem.js` | yes | yes |
-| Mutter `ResetIdletime` over D-Bus, only with `MUTTER_DEBUG_RESET_IDLETIME` | `tests/shell/smoke.js` | mutter `src/backends/meta-idle-manager.c` (51 only); the object path `/org/gnome/Mutter/IdleMonitor/Core` is not checked | n/c | yes |
+| Mutter `ResetIdletime` over D-Bus, only with `MUTTER_DEBUG_RESET_IDLETIME` | `tests/shell/smoke.js` | mutter `src/backends/meta-idle-manager.c` (51 only); the object path `/org/gnome/Mutter/IdleMonitor/Core` is not checked in source. Both work in CI on 50.1 and 51.0 (2026-12-17) | ran | yes |
 
-n/c: not checked. The gnome-session XML was read on its main branch, not a release tag.
+n/c: not checked. ran: not checked in source, but works in practice. The gnome-session
+XML was read on its main branch, not a release tag.
 
 ## Verification status
 
 | Part | How far it's verified |
 | --- | --- |
-| Extension (milestone 1) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. In the real session on GNOME 50.1 (2026-12-17, owner): shows after the 3-minute default on every monitor section, edge to edge, including a mirrored output, and closes on a key press and on mouse movement, with no Electric Dreams lines in the Shell log. It stays off while a video plays in a Firefox window (the app's idle inhibitor holds the idle watch, as Mutter's source says). While it shows, its own inhibitor keeps GNOME from blanking past GNOME's delay, and it releases the inhibitor on input (tests 7 and 8, checked with a 20-second log of `gnome-session-inhibit --list` and the lock state). A click alone closes it too. Disabling while it shows, re-enabling, locking and unlocking, and a display change on a mirrored output all behave as intended (tests 9 to 12), and a changed idle delay applies from the next idle period (test 13). Every milestone 1 manual test has passed once on GNOME 50.1. Not yet run on GNOME 51 or in CI |
-| Smoke test and CI workflow | Written; not yet run (needs a push to GitHub) |
+| Extension (milestone 1) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. In the real session on GNOME 50.1 (2026-12-17, owner): shows after the 3-minute default on every monitor section, edge to edge, including a mirrored output, and closes on a key press and on mouse movement, with no Electric Dreams lines in the Shell log. It stays off while a video plays in a Firefox window (the app's idle inhibitor holds the idle watch, as Mutter's source says). While it shows, its own inhibitor keeps GNOME from blanking past GNOME's delay, and it releases the inhibitor on input (tests 7 and 8, checked with a 20-second log of `gnome-session-inhibit --list` and the lock state). A click alone closes it too. Disabling while it shows, re-enabling, locking and unlocking, and a display change on a mirrored output all behave as intended (tests 9 to 12), and a changed idle delay applies from the next idle period (test 13). Every milestone 1 manual test has passed once on GNOME 50.1. The CI smoke test passes on GNOME 50.1 and 51.0 in a headless session (2026-12-17): shows after the idle delay, closes on simulated activity, tears down when disabled while showing, works again after re-enabling, with no Electric Dreams errors in the log. CI can't test the idle inhibitor (no gnome-session in the container), and its pointer checks may prove nothing if a headless session starts with no visible pointer (the log records this from the next run). Not yet tried on a GNOME 51 desktop |
+| Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes |
 | `tools/install-dev.sh`, `uninstall-dev.sh` | Work on GNOME 50.1 in the real session (owner, 2026-12-17) |
 | Prototype | All 11 browser tests pass (`prototype/tests/index.html`, served over local HTTP) when the browser pane is on screen, checked 2026-12-16. The context-dispose test fails when the pane is off screen (its first frame callback doesn't come within 60 ms). Opening from `file://` not rechecked |
