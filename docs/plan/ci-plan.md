@@ -10,7 +10,7 @@ Repo: public, on GitHub. The maintainer creates the repo, pushes, merges and tag
 | --- | --- | --- |
 | lint | ESLint with GNOME Shell's recommended config | ubuntu-latest, Node (dev only) |
 | unit | Core tests (registry, context, player, timebase) under plain `gjs` | `ubuntu:26.04` container |
-| schema | `glib-compile-schemas --strict --dry-run extension/schemas` | same container |
+| schema | `tools/check-version.sh` (added in 0.2.0), then `glib-compile-schemas --strict --dry-run extension/schemas` | same container |
 | pack | `gnome-extensions pack` into a zip, kept as a workflow artifact | same container |
 | shell-50 | Headless GNOME Shell smoke test (section 2) | `ubuntu:26.04` container (GNOME 50) |
 | shell-51 | Same test | `ubuntu:26.10` container (GNOME 51) |

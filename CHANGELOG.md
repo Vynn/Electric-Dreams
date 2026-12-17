@@ -1,33 +1,37 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-17)
 
-Repo set up for the GNOME Shell extension, and milestone 2's skeleton. Not yet run in
-GNOME Shell.
+The skeleton: a plain dark screensaver in GNOME Shell. No animation yet.
 
 ### Added
 
-- The extension skeleton (`extension/`): after 3 minutes without input it covers every
-  monitor with a plain dark field and hides the mouse pointer, and any key, click or
-  pointer movement closes it. It
-  doesn't start while an app keeps the screen awake (a video, a presentation), and while
-  it shows, it keeps GNOME from blanking the screen. No time limit yet. The idle delay is
-  a setting (`idle-delay`, in seconds).
-- Tools to pack the extension, install it into your session or remove it again, and try
-  it in a nested GNOME Shell window (`tools/`).
-- A headless GNOME Shell smoke test and a first GitHub CI workflow (schema check, pack,
-  smoke test on GNOME 50 and 51). Not yet run on GitHub.
-- A manual test checklist (`docs/manual-tests.md`).
-- Approved plans for the GNOME Shell extension and for GitHub CI, in `docs/plan/`, and
-  the research behind them in `docs/research/`.
-- README, roadmap, development guide, project notes for Claude (`CLAUDE.md`) and the
-  GPL-3.0 license.
+- GNOME Shell extension (`extension/`):
+  - Starts after 3 minutes without input. Setting: `idle-delay`, in seconds.
+  - Covers every monitor with a dark field.
+  - Hides the mouse pointer.
+  - Closes on any key, click or pointer movement.
+  - Waits while an app keeps the screen awake (a video, a presentation).
+  - Keeps GNOME from blanking the screen while it shows. No time limit yet.
+  - Shows its version in `gnome-extensions info`.
+- Tools (`tools/`):
+  - Pack the extension.
+  - Install it into your session, or remove it.
+  - Try it in a nested GNOME Shell window.
+  - Check that the version matches everywhere it's written.
+- Tests:
+  - GitHub CI: version and schema checks, pack, headless Shell smoke test. Passes on
+    GNOME 50.1 and 51.0.
+  - Manual checklist (`docs/manual-tests.md`). All passed on GNOME 50.1.
+- Documents:
+  - Plans for the extension and CI (`docs/plan/`), with research (`docs/research/`).
+  - README, roadmap, development guide, `CLAUDE.md`.
+  - GPL-3.0 license.
 
 ### Changed
 
-- The browser prototype moved into `prototype/`, with its README. It works as before,
-  from a browser or from disk.
-- Every prototype source file now starts with an SPDX license line.
+- Browser prototype moved to `prototype/`, with its README. Works as before.
+- Prototype source files start with an SPDX license line.
 
 ## 0.1.0 (2026-12-16)
 

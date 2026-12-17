@@ -17,7 +17,7 @@ reference. No new work goes into it.
 - [x] Modules: Aurora, Orbits and Clock
 - [x] Control bar, and browser tests that need nothing installed
 
-## Milestone 2: Skeleton, 0.2.0 (not released)
+## Milestone 2: Skeleton, 0.2.0 (released 2026-12-17)
 
 Proves the session side. Code written 2026-12-16. Shows and closes as intended in a
 nested GNOME 50.1 session, and passes every manual test in the real session on GNOME

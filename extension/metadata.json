@@ -4,5 +4,6 @@
   "description": "A screensaver for GNOME Shell. After a set idle time it covers every monitor, until any key, click or pointer movement.",
   "shell-version": ["50", "51"],
   "url": "https://github.com/Vynn/Electric-Dreams",
-  "settings-schema": "org.gnome.shell.extensions.electric-dreams"
+  "settings-schema": "org.gnome.shell.extensions.electric-dreams",
+  "version-name": "0.2.0"
 }

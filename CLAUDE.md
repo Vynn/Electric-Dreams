@@ -41,6 +41,8 @@ differ.
 ## Tests and commands
 
 - Pack: `tools/pack.sh`. Schema: `glib-compile-schemas --strict --dry-run extension/schemas`.
+- Version: `tools/check-version.sh` checks that `version-name` in `metadata.json`, the
+  README, CHANGELOG and ROADMAP agree. Run it before every commit; CI runs it too.
 - Syntax check without Shell: `gjs -m <file>` reports a SyntaxError if there is one; an
   ImportError for a `resource:///org/gnome/shell/…` path is expected outside Shell.
 - Nested session: `tools/nested.sh` (needs `mutter-dev-bin`). Opens a window on the
@@ -59,3 +61,5 @@ What only a real session can show goes in `docs/manual-tests.md`.
 Theme: mainly Philip K. Dick (novels, stories, characters, ideas), plus Blade Runner and
 80s synth-pop. Nothing that echoes "Electric Sheep", to keep clear of the existing
 Electric Sheep screensaver project.
+
+Release steps: "Releasing" in `docs/development.md`.

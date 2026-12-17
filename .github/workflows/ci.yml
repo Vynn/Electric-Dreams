@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks on every push and pull request (docs/plan/ci-plan.md).
-# The 0.2.0 trial: schema, pack, and a headless GNOME Shell smoke test on GNOME 50
+# Version and schema checks, pack, and a headless GNOME Shell smoke test on GNOME 50
 # (Ubuntu 26.04) and 51 (Ubuntu 26.10). Lint, unit tests, CodeQL and releases come later.
 #
 # Actions are GitHub's own, pinned to the commit of a release:
@@ -22,6 +22,8 @@ jobs:
     container: ubuntu:26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the version is the same everywhere
+        run: tools/check-version.sh
       - name: Install glib-compile-schemas
         run: apt-get update && apt-get install -y --no-install-recommends libglib2.0-bin
       - name: Check the schema
