@@ -10,7 +10,8 @@ Each milestone is a minor version: milestone 1 is 0.2.0, through milestone 8 at 
 ## Milestone 1: Skeleton, 0.2.0 (not released)
 
 Proves the session side. Code written 2026-12-16. Shows and closes as intended in a
-nested GNOME 50.1 session; not yet tried in the real session, on GNOME 51 or in CI.
+nested GNOME 50.1 session and in the real session (most real-session tests still to
+do); not yet tried on GNOME 51 or in CI.
 
 - [ ] `enable()` and `disable()`
 - [ ] Idle trigger, which waits while an app holds an idle inhibitor

@@ -154,10 +154,10 @@ n/c: not checked. The gnome-session XML was read on its main branch, not a relea
 
 | Part | How far it's verified |
 | --- | --- |
-| Extension (milestone 1) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. Not yet run in the real session, on GNOME 51, or in CI |
+| Extension (milestone 1) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. In the real session on GNOME 50.1 (2026-12-17, owner): shows after the 3-minute default on every monitor section, edge to edge, including a mirrored output, and closes on a key press and on mouse movement, with no Electric Dreams lines in the Shell log. It stays off while a video plays in a Firefox window (the app's idle inhibitor holds the idle watch, as Mutter's source says). While it shows, its own inhibitor keeps GNOME from blanking past GNOME's delay, and it releases the inhibitor on input (tests 7 and 8, checked with a 20-second log of `gnome-session-inhibit --list` and the lock state). A click closed it too, though mouse movement during the click can't be ruled out. Real-session tests 9 to 13 not yet run. Not yet run on GNOME 51 or in CI |
 | Smoke test and CI workflow | Written; not yet run (needs a push to GitHub) |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes |
-| `tools/install-dev.sh`, `uninstall-dev.sh` | Not run |
+| `tools/install-dev.sh`, `uninstall-dev.sh` | Work on GNOME 50.1 in the real session (owner, 2026-12-17) |
 | Prototype | All 11 browser tests pass (`prototype/tests/index.html`, served over local HTTP) when the browser pane is on screen, checked 2026-12-16. The context-dispose test fails when the pane is off screen (its first frame callback doesn't come within 60 ms). Opening from `file://` not rechecked |
 
 ## Third-party code

@@ -44,9 +44,9 @@ journalctl --user -f -o cat /usr/bin/gnome-shell
 | 4 | Click while it shows | both | It fades out; the click doesn't reach the window underneath |
 | 5 | Move the mouse while it shows | both | It fades out |
 | 5a | Look for the mouse pointer while it shows, then move the mouse | both | No pointer over the field; it reappears as soon as the mouse moves |
-| 6 | Play a video full screen (a player that keeps the screen awake), wait past the idle delay | real | The saver doesn't start |
+| 6 | Play a video (a player that keeps the screen awake), wait past the idle delay | real | The saver doesn't start |
 | 7 | Leave it showing past GNOME's own blank delay | real | The screen stays on: the saver holds GNOME's blanking off while it shows (milestone 1 has no time limit) |
-| 8 | Dismiss it, then wait past GNOME's blank delay | real | GNOME blanks as usual: the saver's inhibitor was released |
+| 8 | Dismiss it, then run `gnome-session-inhibit --list` | real | No "Electric Dreams" entry: the saver's inhibitor was released. (Waiting for GNOME to blank doesn't show this, because the saver comes back first.) |
 | 9 | `gnome-extensions disable electric-dreams@vynn.github.io` while it shows | real | It disappears at once; the log has no `JS ERROR` or `JS WARNING` |
 | 10 | Enable it again and wait | real | It shows again after the idle delay |
 | 11 | Lock the screen (Super+L) | real | The extension is disabled on lock and enabled on unlock; nothing left over; no errors in the log |
@@ -59,3 +59,7 @@ journalctl --user -f -o cat /usr/bin/gnome-shell
 | --- | --- | --- | --- | --- |
 | 2026-12-16 | 50.1 | nested | 1, 3–5 | Pass: shows after the idle delay (15 s) and closes on input. Pointer stayed visible: pointer hiding (5a) was added after this run |
 | 2026-12-16 | 50.1 | nested | 5a | Pass: the pointer is hidden while the saver shows |
+| 2026-12-17 | 50.1 | real | 1, 2, 3, 5 | Pass: shows after the 3-minute default; every monitor section covered edge to edge, including a mirrored output; closes on a key press and on mouse movement. No Electric Dreams lines in the Shell log. Click (4) not tried. GNOME's own blank delay was set to Never on the test machine, so 7 and 8 weren't covered |
+| 2026-12-17 | 50.1 | real | 6 | Pass: a video longer than 4 minutes playing in a Firefox window (YouTube) kept the saver from starting |
+| 2026-12-17 | 50.1 | real | 7, 8 | Pass, from a log of inhibitors, idle time and lock state every 20 s: the saver showed at 180 s idle with its inhibitor listed, stayed on past GNOME's 600 s blank delay (to 725 s) with no blank or lock, and its inhibitor was gone in the sample after the input that closed it. No Electric Dreams lines or JS errors in the Shell log |
+| 2026-12-17 | 50.1 | real | 4 | Probably passes: it closed on a click, but some mouse movement during the click can't be ruled out, so a click alone isn't proven |
