@@ -154,7 +154,7 @@ n/c: not checked. The gnome-session XML was read on its main branch, not a relea
 
 | Part | How far it's verified |
 | --- | --- |
-| Extension (milestone 1) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. The pointer stayed visible; pointer hiding was added afterwards and hasn't been checked by eye yet. Not yet run in the real session, on GNOME 51, or in CI |
+| Extension (milestone 1) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. Not yet run in the real session, on GNOME 51, or in CI |
 | Smoke test and CI workflow | Written; not yet run (needs a push to GitHub) |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes |
 | `tools/install-dev.sh`, `uninstall-dev.sh` | Not run |

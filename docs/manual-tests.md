@@ -58,3 +58,4 @@ journalctl --user -f -o cat /usr/bin/gnome-shell
 | Date | GNOME | Where | Tests | Result |
 | --- | --- | --- | --- | --- |
 | 2026-12-16 | 50.1 | nested | 1, 3–5 | Pass: shows after the idle delay (15 s) and closes on input. Pointer stayed visible: pointer hiding (5a) was added after this run |
+| 2026-12-16 | 50.1 | nested | 5a | Pass: the pointer is hidden while the saver shows |
