@@ -9,12 +9,14 @@ Each milestone is a minor version: milestone 1 is 0.2.0, through milestone 8 at 
 
 ## Milestone 1: Skeleton, 0.2.0 (not released)
 
-Proves the session side. Code written 2026-12-16; not yet run in GNOME Shell.
+Proves the session side. Code written 2026-12-16. Shows and closes as intended in a
+nested GNOME 50.1 session; not yet tried in the real session, on GNOME 51 or in CI.
 
 - [ ] `enable()` and `disable()`
 - [ ] Idle trigger, which waits while an app holds an idle inhibitor
 - [ ] One overlay per monitor, showing a plain colour
 - [ ] Dismiss on any key, click or pointer movement
+- [ ] Mouse pointer hidden while the saver shows, back at once on input
 - [ ] Own idle inhibitor while showing, released on dismiss
 - [ ] Runs until input, with no time limit (for testing; the hand-over comes in milestone 6)
 - [ ] Clean tear-down: everything made in `enable()` is gone after `disable()`
@@ -62,7 +64,6 @@ Proves the session side. Code written 2026-12-16; not yet run in GNOME Shell.
 
 Not scheduled.
 
-- Hide the mouse pointer while the saver shows
 - Drawing over the lock screen (needs private Shell API, so unlikely)
 - Modules added by users from outside the extension
 - Quick Settings toggle

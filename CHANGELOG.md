@@ -8,7 +8,8 @@ GNOME Shell.
 ### Added
 
 - The extension skeleton (`extension/`): after 3 minutes without input it covers every
-  monitor with a plain dark field, and any key, click or pointer movement closes it. It
+  monitor with a plain dark field and hides the mouse pointer, and any key, click or
+  pointer movement closes it. It
   doesn't start while an app keeps the screen awake (a video, a presentation), and while
   it shows, it keeps GNOME from blanking the screen. No time limit yet. The idle delay is
   a setting (`idle-delay`, in seconds).

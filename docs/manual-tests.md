@@ -13,7 +13,8 @@ Two places to test:
   `gnome-extensions enable electric-dreams@vynn.github.io`): the only place for the
   inhibitor tests and real monitors.
 
-For quick runs, shorten the idle delay (real session):
+The nested session uses a 15-second idle delay (`IDLE_DELAY=<seconds> tools/nested.sh`
+for another). For quick runs in the real session, shorten it there:
 
 ```bash
 gsettings --schemadir ~/.local/share/gnome-shell/extensions/electric-dreams@vynn.github.io/schemas set org.gnome.shell.extensions.electric-dreams idle-delay 30
@@ -21,6 +22,11 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/electric-dreams@vynn
 
 GNOME's own blank delay (Settings → Power → Screen Blank) must be longer than this, or
 GNOME blanks the screen first.
+
+In the nested session, the window only gets input while it has focus or the pointer is
+over it, so keep the pointer outside while waiting for the saver. `gnome-extensions`
+and `gsettings` typed in your own terminal act on your real session, not the nested
+one, which is why tests 9, 10 and 13 are real-session only (CI covers 9 and 10).
 
 Keep a log open while testing:
 
@@ -37,13 +43,18 @@ journalctl --user -f -o cat /usr/bin/gnome-shell
 | 3 | Press a key while it shows | both | It fades out; the key doesn't reach the window underneath |
 | 4 | Click while it shows | both | It fades out; the click doesn't reach the window underneath |
 | 5 | Move the mouse while it shows | both | It fades out |
+| 5a | Look for the mouse pointer while it shows, then move the mouse | both | No pointer over the field; it reappears as soon as the mouse moves |
 | 6 | Play a video full screen (a player that keeps the screen awake), wait past the idle delay | real | The saver doesn't start |
 | 7 | Leave it showing past GNOME's own blank delay | real | The screen stays on: the saver holds GNOME's blanking off while it shows (milestone 1 has no time limit) |
 | 8 | Dismiss it, then wait past GNOME's blank delay | real | GNOME blanks as usual: the saver's inhibitor was released |
-| 9 | `gnome-extensions disable electric-dreams@vynn.github.io` while it shows | both | It disappears at once; the log has no `JS ERROR` or `JS WARNING` |
-| 10 | Enable it again and wait | both | It shows again after the idle delay |
+| 9 | `gnome-extensions disable electric-dreams@vynn.github.io` while it shows | real | It disappears at once; the log has no `JS ERROR` or `JS WARNING` |
+| 10 | Enable it again and wait | real | It shows again after the idle delay |
 | 11 | Lock the screen (Super+L) | real | The extension is disabled on lock and enabled on unlock; nothing left over; no errors in the log |
 | 12 | Plug in or unplug a monitor while it shows | real | The field covers the new layout |
-| 13 | Change `idle-delay` while enabled | both | The new delay applies from the next idle period |
+| 13 | Change `idle-delay` while enabled | real | The new delay applies from the next idle period |
 
-Not covered yet: the mouse pointer stays visible over the field.
+## Results
+
+| Date | GNOME | Where | Tests | Result |
+| --- | --- | --- | --- | --- |
+| 2026-12-16 | 50.1 | nested | 1, 3–5 | Pass: shows after the idle delay (15 s) and closes on input. Pointer stayed visible: pointer hiding (5a) was added after this run |

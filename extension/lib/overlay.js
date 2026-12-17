@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The saver's surface: one root actor covering the whole stage, with one painted child
-// per monitor, above all windows and popups, holding a modal grab.
+// per monitor, above all windows and popups, holding a modal grab, with the mouse
+// pointer hidden.
 //
 // Checked in GNOME Shell's source at 50.0 and 51.0:
 // - Main.layoutManager.addTopChrome() adds the actor to uiGroup "above all windows,
@@ -11,6 +12,11 @@
 //   depend on the grab: it comes from the idle monitor (idle.js). The grab is there so
 //   that input doesn't reach the windows underneath while the saver shows.
 // - Main.layoutManager.monitors and its 'monitors-changed' signal.
+// - Pointer hiding copies Shell's lock screen (js/ui/screenShield.js): the seat's
+//   inhibit_unfocus() plus the cursor tracker's inhibit_cursor_visibility(), undone in
+//   reverse order. Both are reference-counted (Mutter's meta-cursor-tracker.c, Clutter's
+//   clutter-seat.c), so this can't undo a hide someone else holds, such as the
+//   magnifier's.
 
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
@@ -29,6 +35,7 @@ export class Overlay {
         this._layout();
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._layout());
         this._grab = Main.pushModal(this._root);
+        this._hidePointer();
 
         this._root.ease({
             opacity: 255,
@@ -55,7 +62,25 @@ export class Overlay {
         }
     }
 
-    // Gives input back at once, then fades out and destroys itself.
+    _hidePointer() {
+        this._seat = global.stage.context.get_backend().get_default_seat();
+        this._cursorTracker = global.backend.get_cursor_tracker();
+        this._seat.inhibit_unfocus();
+        this._cursorTracker.inhibit_cursor_visibility();
+        this._pointerHidden = true;
+    }
+
+    _showPointer() {
+        if (!this._pointerHidden)
+            return;
+        this._cursorTracker.uninhibit_cursor_visibility();
+        this._seat.uninhibit_unfocus();
+        this._pointerHidden = false;
+        this._cursorTracker = null;
+        this._seat = null;
+    }
+
+    // Gives input and the pointer back at once, then fades out and destroys itself.
     close(onClosed) {
         this._release();
         this._root.ease({
@@ -80,6 +105,7 @@ export class Overlay {
     }
 
     _release() {
+        this._showPointer();
         if (this._monitorsId) {
             Main.layoutManager.disconnect(this._monitorsId);
             this._monitorsId = 0;
