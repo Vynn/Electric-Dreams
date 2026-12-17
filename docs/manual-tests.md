@@ -34,7 +34,7 @@ Keep a log open while testing:
 journalctl --user -f -o cat /usr/bin/gnome-shell
 ```
 
-## Milestone 1
+## Milestone 2 (0.2.0)
 
 | # | Test | Where | Expected |
 | --- | --- | --- | --- |
@@ -45,7 +45,7 @@ journalctl --user -f -o cat /usr/bin/gnome-shell
 | 5 | Move the mouse while it shows | both | It fades out |
 | 5a | Look for the mouse pointer while it shows, then move the mouse | both | No pointer over the field; it reappears as soon as the mouse moves |
 | 6 | Play a video (a player that keeps the screen awake), wait past the idle delay | real | The saver doesn't start |
-| 7 | Leave it showing past GNOME's own blank delay | real | The screen stays on: the saver holds GNOME's blanking off while it shows (milestone 1 has no time limit) |
+| 7 | Leave it showing past GNOME's own blank delay | real | The screen stays on: the saver holds GNOME's blanking off while it shows (milestone 2 has no time limit) |
 | 8 | Dismiss it, then run `gnome-session-inhibit --list` | real | No "Electric Dreams" entry: the saver's inhibitor was released. (Waiting for GNOME to blank doesn't show this, because the saver comes back first.) |
 | 9 | `gnome-extensions disable electric-dreams@vynn.github.io` while it shows | real | It disappears at once; the log has no `JS ERROR` or `JS WARNING` |
 | 10 | Enable it again and wait | real | It shows again after the idle delay |

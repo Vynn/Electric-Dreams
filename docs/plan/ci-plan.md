@@ -1,6 +1,6 @@
 # Plan: GitHub and CI for Electric Dreams
 
-Status: approved. The milestone 1 trial (`.github/workflows/ci.yml`: schema, pack,
+Status: approved. The milestone 2 trial (`.github/workflows/ci.yml`: schema, pack,
 shell-50, shell-51) passes on GitHub since 2026-12-17. See "Trial notes" at the end.
 Repo: public, on GitHub. The maintainer creates the repo, pushes, merges and tags.
 
@@ -38,12 +38,12 @@ Keeping the driver separate means the shipped extension has no test hooks in it.
 only thing Electric Dreams needs is a small, documented way to start a preview, which
 the preferences window needs anyway.
 
-Open questions from the plan, and where they stand after the milestone 1 trial:
+Open questions from the plan, and where they stand after the milestone 2 trial:
 - Answered (2026-12-17): headless Shell starts cleanly in a GNOME 50.1 and 51.0
   container without systemd, given an empty system bus and no `/run/systemd/seats`
   folder (see "Trial notes"). Missing system services (NetworkManager, UPower and so on)
   log warnings; the test only fails on lines that name Electric Dreams.
-- Still open, until there are shaders (milestone 4): that shaders compile and draw with
+- Still open, until there are shaders (milestone 5): that shaders compile and draw with
   software rendering (Mesa llvmpipe), since runners have no GPU. Shell itself starts
   and draws with it. If shaders don't, the test still catches load and API errors;
   shader output then gets checked by hand on real hardware.
@@ -109,7 +109,7 @@ SECURITY.md
   https://bbs.archlinux.org/viewtopic.php?id=280176
 - Ubuntu 26.10 ships GNOME 51: https://phoronix.com/news/Ubuntu-26.10-Released
 
-## Trial notes (milestone 1)
+## Trial notes (milestone 2)
 
 Found while checking sources on 2026-12-16, before the first run:
 
@@ -125,7 +125,7 @@ Found while checking sources on 2026-12-16, before the first run:
 - The container has no gnome-session, so the idle inhibitor can't be taken there (the
   extension logs a warning). Inhibitor behaviour is covered by the manual tests.
 - Lint, unit, CodeQL, Dependabot, the release workflow and `SECURITY.md` come later
-  (milestones 2 and 8).
+  (milestones 3 and 9).
 
 First run (2026-12-17, run 50000293815): `schema` and `pack` passed. Both Shell jobs
 failed before the extension loaded: Shell connects to the system D-Bus while starting

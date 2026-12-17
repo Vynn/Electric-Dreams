@@ -1,6 +1,6 @@
 # Development
 
-How the project is laid out, built and tested, and how the extension works. Milestone 1
+How the project is laid out, built and tested, and how the extension works. Milestone 2
 (the skeleton) is written; see "Verification status" for how far it has been checked.
 
 ## Folder layout
@@ -114,8 +114,8 @@ other object, watch and signal belongs to the Saver, so tear-down is one call.
 4. On the next input the watch fires: the inhibitor is released, the grab is dropped and
    the pointer comes back at once, and the overlay fades out and destroys itself.
 
-Milestone 1 has no time limit. The hand-over to GNOME's blanking and lock comes in
-milestone 6.
+Milestone 2 has no time limit. The hand-over to GNOME's blanking and lock comes in
+milestone 7.
 
 ## GNOME 50 and 51
 
@@ -128,7 +128,7 @@ The extension supports both, and `metadata.json` lists `"shell-version": ["50", 
 - Check every API against both versions' source before using it, and add it to the
   table below.
 
-Milestone 1 needs no `compat.js`: every API it uses is the same in 50 and 51.
+Milestone 2 needs no `compat.js`: every API it uses is the same in 50 and 51.
 
 ### APIs checked
 
@@ -157,7 +157,7 @@ XML was read on its main branch, not a release tag.
 
 | Part | How far it's verified |
 | --- | --- |
-| Extension (milestone 1) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. In the real session on GNOME 50.1 (2026-12-17, owner): shows after the 3-minute default on every monitor section, edge to edge, including a mirrored output, and closes on a key press and on mouse movement, with no Electric Dreams lines in the Shell log. It stays off while a video plays in a Firefox window (the app's idle inhibitor holds the idle watch, as Mutter's source says). While it shows, its own inhibitor keeps GNOME from blanking past GNOME's delay, and it releases the inhibitor on input (tests 7 and 8, checked with a 20-second log of `gnome-session-inhibit --list` and the lock state). A click alone closes it too. Disabling while it shows, re-enabling, locking and unlocking, and a display change on a mirrored output all behave as intended (tests 9 to 12), and a changed idle delay applies from the next idle period (test 13). Every milestone 1 manual test has passed once on GNOME 50.1. The CI smoke test passes on GNOME 50.1 and 51.0 in a headless session (2026-12-17): shows after the idle delay, closes on simulated activity, tears down when disabled while showing, works again after re-enabling, with no Electric Dreams errors in the log. CI can't test the idle inhibitor (no gnome-session in the container), and its pointer checks may prove nothing if a headless session starts with no visible pointer (the log records this from the next run). Not yet tried on a GNOME 51 desktop |
+| Extension (milestone 2) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. In the real session on GNOME 50.1 (2026-12-17, owner): shows after the 3-minute default on every monitor section, edge to edge, including a mirrored output, and closes on a key press and on mouse movement, with no Electric Dreams lines in the Shell log. It stays off while a video plays in a Firefox window (the app's idle inhibitor holds the idle watch, as Mutter's source says). While it shows, its own inhibitor keeps GNOME from blanking past GNOME's delay, and it releases the inhibitor on input (tests 7 and 8, checked with a 20-second log of `gnome-session-inhibit --list` and the lock state). A click alone closes it too. Disabling while it shows, re-enabling, locking and unlocking, and a display change on a mirrored output all behave as intended (tests 9 to 12), and a changed idle delay applies from the next idle period (test 13). Every milestone 2 manual test has passed once on GNOME 50.1. The CI smoke test passes on GNOME 50.1 and 51.0 in a headless session (2026-12-17): shows after the idle delay, closes on simulated activity, tears down when disabled while showing, works again after re-enabling, with no Electric Dreams errors in the log. CI can't test the idle inhibitor (no gnome-session in the container), and its pointer checks may prove nothing if a headless session starts with no visible pointer (the log records this from the next run). Not yet tried on a GNOME 51 desktop |
 | Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes |
 | `tools/install-dev.sh`, `uninstall-dev.sh` | Work on GNOME 50.1 in the real session (owner, 2026-12-17) |

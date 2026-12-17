@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
-/* Milestone 1: a plain near-black field on every monitor, a shade off true black so it
-   can be told apart from a blanked screen. The modules replace it from milestone 3. */
+/* For now a plain near-black field on every monitor, a shade off true black so it can
+   be told apart from a blanked screen. The modules replace it from 0.4.0 (the clock). */
 .electric-dreams-monitor {
   background-color: #0a0c10;
 }

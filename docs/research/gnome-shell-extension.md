@@ -118,7 +118,7 @@ Module by module:
 3. Spanned slices on mixed-scale and mixed-refresh monitors.
 4. Shader cost on the target GPU.
 
-## Corrections (2026-12-16, from the source checks for milestone 1)
+## Corrections (2026-12-16, from the source checks for milestone 2)
 
 - **Idle watches and inhibitors: confirmed.** In Mutter 50 and 51 a plain idle watch
   pauses while gnome-session reports an idle inhibitor (`src/backends/meta-idle-monitor.c`).

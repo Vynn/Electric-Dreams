@@ -1,6 +1,7 @@
 # Plan: Electric Dreams as a GNOME Shell extension
 
-Status: approved. Milestone 1 written (not yet run in GNOME Shell); see ROADMAP.md.
+Status: approved. Milestone 2 (the skeleton) is done; see ROADMAP.md for what is
+released.
 Targets: GNOME Shell 50 and 51 (Ubuntu 26.04 ships 50).
 Background: [../research/gnome-shell-extension.md](../research/gnome-shell-extension.md).
 
@@ -33,7 +34,7 @@ idle for N minutes (Meta.IdleMonitor watch)
   -> player starts the first module on every monitor
 any input (user-active watch, or an event on the modal actor)
   -> fade out, popModal, release inhibitor, destroy actors
-run time M reached (milestone 6; milestone 1 runs until input)
+run time M reached (milestone 7; milestone 2 runs until input)
   -> if lock is enabled: Main.screenShield.lock(true)
   -> release our inhibitor so GNOME blanks as usual, then tear down
 ```
@@ -153,14 +154,18 @@ Reduced motion follows GNOME's setting: slower movement and longer fades, not ze
 
 ## 10. Milestones
 
-1. Skeleton: enable/disable, idle trigger, per-monitor overlay with a plain colour,
+Milestone N is version 0.N.0. (Until 2026-12-17 they were counted from the skeleton, so
+older notes give each one number lower.)
+
+1. Browser prototype (0.1.0), made before this plan; kept in `prototype/`.
+2. Skeleton: enable/disable, idle trigger, per-monitor overlay with a plain colour,
    dismiss, inhibitor, tear-down. Runs until input, with no time limit, for testing.
    Proves the session side.
-2. Core port: registry, context, player, timebase, with unit tests.
-3. Clock module.
-4. `compat.js` shader path and the Aurora module.
-5. Orbits module.
-6. Preferences window and Preview now, and the hand-over after the run time (default
+3. Core port: registry, context, player, timebase, with unit tests.
+4. Clock module.
+5. `compat.js` shader path and the Aurora module.
+6. Orbits module.
+7. Preferences window and Preview now, and the hand-over after the run time (default
    30 minutes).
-7. Spanning across monitors.
-8. Packaging and a check against the extensions.gnome.org review rules.
+8. Spanning across monitors.
+9. Packaging and a check against the extensions.gnome.org review rules.

@@ -2,8 +2,8 @@
 //
 // The controller: waits for idle, shows the overlay, closes it on any input.
 //
-// Milestone 1 runs until input, on purpose, for testing. The hand-over to GNOME's own
-// blanking and lock (after a set run time) comes in a later milestone; see ROADMAP.md.
+// For now it runs until input, on purpose, for testing. The hand-over to GNOME's own
+// blanking and lock (after a set run time) is planned for 0.7.0; see ROADMAP.md.
 
 import {IdleWatcher} from './idle.js';
 import {Inhibitor} from './inhibitor.js';

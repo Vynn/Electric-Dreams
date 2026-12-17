@@ -12,8 +12,9 @@ differ.
 - Plans: `docs/plan/shell-extension-plan.md` and `docs/plan/ci-plan.md`. Research and
   sources: `docs/research/gnome-shell-extension.md`.
 - `prototype/` is the browser prototype, kept as a reference. No new work goes into it.
-- Versions: milestone 1 = 0.2.0 through milestone 8 = 0.9.0; 1.0.0 = first
-  extensions.gnome.org release.
+- Versions: milestone N = 0.N.0, from the browser prototype (milestone 1, 0.1.0) to
+  packaging and review (milestone 9, 0.9.0); 1.0.0 = first extensions.gnome.org release.
+  Until 2026-12-17 milestones were counted from the skeleton (one number lower).
 
 ## Rules for extension code
 

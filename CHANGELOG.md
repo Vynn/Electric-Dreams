@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Repo set up for the GNOME Shell extension, and milestone 1's skeleton. Not yet run in
+Repo set up for the GNOME Shell extension, and milestone 2's skeleton. Not yet run in
 GNOME Shell.
 
 ### Added

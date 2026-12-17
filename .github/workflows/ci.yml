@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks on every push and pull request (docs/plan/ci-plan.md).
-# Milestone 1 trial: schema, pack, and a headless GNOME Shell smoke test on GNOME 50
+# The 0.2.0 trial: schema, pack, and a headless GNOME Shell smoke test on GNOME 50
 # (Ubuntu 26.04) and 51 (Ubuntu 26.10). Lint, unit tests, CodeQL and releases come later.
 #
 # Actions are GitHub's own, pinned to the commit of a release:
