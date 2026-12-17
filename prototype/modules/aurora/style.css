@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Registered so palette changes cross-fade instead of cutting. */
+@property --au-base { syntax: '<color>'; inherits: true; initial-value: #02060c; }
+@property --au-glow { syntax: '<color>'; inherits: true; initial-value: #06231f; }
+@property --au-c1 { syntax: '<color>'; inherits: true; initial-value: #00e0a4; }
+@property --au-c2 { syntax: '<color>'; inherits: true; initial-value: #1b7cff; }
+@property --au-c3 { syntax: '<color>'; inherits: true; initial-value: #7a3cff; }
+@property --au-c4 { syntax: '<color>'; inherits: true; initial-value: #00b3ff; }
+@property --au-c5 { syntax: '<color>'; inherits: true; initial-value: #2affd5; }
+
+.aurora {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 115%, var(--au-glow), var(--au-base) 70%);
+  transition: --au-base 20s linear, --au-glow 20s linear, --au-c1 20s linear, --au-c2 20s linear,
+    --au-c3 20s linear, --au-c4 20s linear, --au-c5 20s linear;
+}
+
+/* Oversized so its corners stay off-screen while it turns. */
+.aurora__field {
+  position: absolute;
+  inset: -40vmax;
+  animation: aurora-turn 240s linear infinite;
+}
+
+.aurora__blob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--c), transparent);
+  opacity: 0.55;
+  mix-blend-mode: screen;
+  will-change: transform;
+  animation: aurora-wander 60s ease-in-out infinite;
+}
+
+.aurora__grain {
+  position: absolute;
+  inset: -50%;
+  opacity: 0.08;
+  pointer-events: none;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: aurora-grain 1.2s steps(6) infinite;
+}
+
+/* Vignette */
+.aurora::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.55));
+}
+
+@keyframes aurora-turn { to { transform: rotate(360deg); } }
+
+@keyframes aurora-wander {
+  0%, 100% { transform: translate(var(--x0), var(--y0)) scale(var(--s0)); }
+  33% { transform: translate(var(--x1), var(--y1)) scale(var(--s1)); }
+  66% { transform: translate(var(--x2), var(--y2)) scale(var(--s2)); }
+}
+
+@keyframes aurora-grain {
+  0% { transform: translate(0, 0); }
+  20% { transform: translate(-3%, 2%); }
+  40% { transform: translate(2%, -4%); }
+  60% { transform: translate(-4%, -1%); }
+  80% { transform: translate(3%, 3%); }
+  100% { transform: translate(0, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora__grain { animation: none; }
+}

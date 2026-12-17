@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screensaver tests</title>
+<link rel="stylesheet" href="../modules/aurora/style.css">
+<link rel="stylesheet" href="../modules/orbits/style.css">
+<link rel="stylesheet" href="../modules/clock/style.css">
+<link rel="stylesheet" href="../src/shell.css">
+<style>
+  html, body { overflow: auto; user-select: text; }
+  body { padding: 24px; font: 15px/1.5 system-ui, sans-serif; background: #111; color: #eee; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  #summary { margin: 0 0 16px; color: #aaa; }
+  ol { padding-left: 1.4em; }
+  li.pass::marker { color: #5fe0a0; }
+  li.fail { color: #ff8a80; }
+  .sandbox { position: fixed; left: -10000px; top: 0; width: 800px; height: 450px; }
+</style>
+</head>
+<body>
+<h1>Screensaver tests</h1>
+<p id="summary">Running…</p>
+<ol id="results"></ol>
+<div id="sandbox" class="sandbox"></div>
+
+<script src="../src/config.js"></script>
+<script src="../src/core.js"></script>
+<script src="../modules/aurora/module.js"></script>
+<script src="../modules/orbits/module.js"></script>
+<script src="../modules/clock/module.js"></script>
+<script src="tests.js"></script>
+</body>
+</html>

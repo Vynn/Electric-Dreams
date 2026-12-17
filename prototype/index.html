@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screensaver prototype</title>
+<meta name="claude:search" content="A modular web screensaver prototype with three swappable animation modules: Aurora, a drifting colour field; Orbits, a tilted disc of turning dot rings; and Clock, a large wandering clock. A bar at the bottom switches modules, sets how often they cycle and goes fullscreen; it hides itself when idle. Dark, full-window ambient animation, like a desktop screensaver or ambient display.">
+<link rel="stylesheet" href="src/shell.css">
+</head>
+<body>
+<main id="stage" class="stage" aria-label="Screensaver"></main>
+
+<div id="bar" class="bar" role="toolbar" aria-label="Screensaver controls">
+  <button id="prev" class="btn" type="button" title="Previous module (Left arrow)" aria-label="Previous module">
+    <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+  </button>
+  <div class="now">
+    <span id="name" class="now__name">Loading</span>
+    <span id="blurb" class="now__blurb"></span>
+  </div>
+  <button id="next" class="btn" type="button" title="Next module (Right arrow)" aria-label="Next module">
+    <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+  </button>
+  <div id="dots" class="dots" role="group" aria-label="Modules"></div>
+  <span class="sep" aria-hidden="true"></span>
+  <button id="cycle" class="btn btn--cycle" type="button" title="Pause or resume cycling (Space)" aria-label="Pause cycling" aria-pressed="true">
+    <svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle id="ring" class="ring__fill" cx="22" cy="22" r="19" pathLength="100"/></svg>
+    <svg class="ico ico--pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>
+    <svg class="ico ico--play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg>
+  </button>
+  <label class="every">
+    <span class="sr">Cycle every</span>
+    <select id="interval" aria-label="Cycle interval"></select>
+  </label>
+  <span class="sep" aria-hidden="true"></span>
+  <button id="fs" class="btn" type="button" title="Fullscreen (F)" aria-label="Fullscreen">
+    <svg class="ico--enter" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    <svg class="ico--exit" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+  </button>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="src/config.js"></script>
+<script src="src/core.js"></script>
+<script src="src/shell.js"></script>
+</body>
+</html>

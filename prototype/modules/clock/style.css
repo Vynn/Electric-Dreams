@@ -1,0 +1,119 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+@property --clock-hue { syntax: '<number>'; inherits: true; initial-value: 30; }
+
+.clock {
+  --clock-hue: 30;
+  --ink: hsl(var(--clock-hue) 35% 90%);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0b0c0f;
+  color: var(--ink);
+  transition: --clock-hue 6s linear;
+  font-family: Ubuntu, Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lissajous drift: x and y on co-prime durations; range is measured by the module. */
+.clock__x, .clock__y {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  will-change: transform;
+}
+.clock__x { animation: clock-x 97s ease-in-out infinite alternate; }
+.clock__y { animation: clock-y 71s ease-in-out infinite alternate; }
+
+.clock__face {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  font-size: min(15vw, 26vh);
+  line-height: 1;
+}
+
+/* Soft glow behind the face, travelling with it. */
+.clock__face::before {
+  content: '';
+  position: absolute;
+  inset: -45% -25%;
+  z-index: -1;
+  background: radial-gradient(closest-side, hsl(var(--clock-hue) 60% 50% / 0.16), transparent);
+}
+
+.clock__time {
+  display: flex;
+  align-items: center;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+
+.clock__group { display: flex; }
+
+.clock__slot {
+  position: relative;
+  display: inline-block;
+  width: 0.6em;
+  height: 1em;
+  overflow: hidden;
+}
+
+.clock__digit {
+  position: absolute;
+  inset: 0;
+  text-align: center;
+  transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1), opacity 0.7s ease;
+}
+.clock__digit.is-entering { transform: translateY(60%); opacity: 0; transition: none; }
+.clock__digit.is-leaving { transform: translateY(-60%); opacity: 0; }
+
+.clock__colon {
+  width: 0.32em;
+  text-align: center;
+  transform: translateY(-0.06em);
+  animation: clock-breathe 2s ease-in-out infinite alternate;
+}
+
+.clock__ampm {
+  align-self: flex-start;
+  margin: 0.9em 0 0 0.35em;
+  font-size: 0.16em;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+.clock__minute {
+  width: 100%;
+  height: max(1px, 0.012em);
+  background: hsl(var(--clock-hue) 30% 90% / 0.12);
+  overflow: hidden;
+  margin-top: 0.08em;
+}
+.clock__minute i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  opacity: 0.55;
+  transform-origin: left center;
+  animation: clock-minute 60s linear infinite;
+}
+
+.clock__date {
+  margin-top: 1em;
+  font-size: 0.11em;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  opacity: 0.62;
+}
+
+@keyframes clock-x { from { transform: translateX(calc(var(--ax, 0px) * -1)); } to { transform: translateX(var(--ax, 0px)); } }
+@keyframes clock-y { from { transform: translateY(calc(var(--ay, 0px) * -1)); } to { transform: translateY(var(--ay, 0px)); } }
+@keyframes clock-breathe { from { opacity: 0.35; } to { opacity: 0.85; } }
+@keyframes clock-minute { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .clock__digit { transition: opacity 0.7s ease; }
+  .clock__digit.is-entering, .clock__digit.is-leaving { transform: none; }
+}

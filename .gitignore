@@ -1,0 +1,19 @@
+# Personal and tool files: never commit
+private/
+.claude/
+.env
+.env.*
+
+# OS and editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+.idea/
+
+# Build output (extension bundles, compiled schemas)
+*.zip
+*.shell-extension.zip
+schemas/gschemas.compiled
+node_modules/
