@@ -4,9 +4,11 @@
 // tests/shell/run-shell-test.sh). Not shipped in the extension zip, and the extension
 // has no test hooks: this script only uses Shell's own objects and settings.
 //
-// Checks, in order: the saver appears after the idle delay, with the pointer hidden;
-// activity closes it and brings the pointer back; disabling the extension while it shows
-// tears everything down; enabling it again works.
+// Checks, in order: the saver appears after the idle delay; activity closes it;
+// disabling the extension while it shows tears everything down; enabling it again works.
+// No pointer checks: a headless Shell starts with the pointer already hidden (seen in
+// CI on 50.1 and 51.0), so they passed whatever the extension did. Pointer hiding is a
+// manual test (5a in docs/manual-tests.md).
 // Any thrown error fails the run: js/ui/scripting.js logs "Script failed" and Shell
 // exits with an error code.
 
@@ -23,15 +25,6 @@ const CLOSE_TIMEOUT = 5;
 
 // js/ui/scripting.js reads METRICS after run(); nothing is measured here.
 export const METRICS = {};
-
-function pointerVisible() {
-    return global.backend.get_cursor_tracker().get_pointer_visible();
-}
-
-function check(what, ok) {
-    if (!ok)
-        throw new Error(`Check failed: ${what}`);
-}
 
 // The overlay is a direct child of uiGroup (Main.layoutManager.addTopChrome).
 function overlayShowing() {
@@ -75,25 +68,17 @@ export async function run() {
         throw new Error(`${UUID} isn't loaded and enabled`);
     extension.stateObj.getSettings().set_uint('idle-delay', IDLE_DELAY);
 
-    // Compared with the state before, not assumed visible: a headless Shell might start
-    // with the pointer hidden for reasons of its own. Logged because, if it starts
-    // hidden, the pointer checks below pass whatever the extension does.
-    const pointerBefore = pointerVisible();
-    console.log(`smoke: pointer visible before the saver: ${pointerBefore}`);
     console.log('smoke: waiting for the saver');
     await waitFor('the saver to show', overlayShowing, SHOW_TIMEOUT);
-    check('the pointer is hidden while the saver shows', !pointerVisible());
 
     console.log('smoke: simulating activity');
     await resetIdletime();
     await waitFor('the saver to close after activity', () => !overlayShowing(), CLOSE_TIMEOUT);
-    check('the pointer is back after the saver closes', pointerVisible() === pointerBefore);
 
     console.log('smoke: disabling while the saver shows');
     await waitFor('the saver to show again', overlayShowing, SHOW_TIMEOUT);
     Main.extensionManager.disableExtension(UUID);
     await waitFor('the saver to be gone after disable', () => !overlayShowing(), CLOSE_TIMEOUT);
-    check('the pointer is back after disable', pointerVisible() === pointerBefore);
 
     console.log('smoke: enabling again');
     Main.extensionManager.enableExtension(UUID);

@@ -153,3 +153,8 @@ background image file is missing. Not shown by this run: whether the pointer che
 mean anything headless. If the session starts with no visible pointer, they pass
 whatever the extension does. `smoke.js` now logs the pointer's starting state, so the
 next run shows it. Pointer hiding is confirmed in the nested and real sessions.
+
+Fourth run (2026-12-17, run 50201106907, the 0.2.0 release commit): all four jobs
+passed, and `tools/check-version.sh` ran in CI for the first time. On 50.1 and 51.0 the
+log shows the pointer already hidden before the saver showed, so the pointer checks
+proved nothing. They were removed from `smoke.js`; pointer hiding stays a manual test.

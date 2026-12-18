@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Test change only. The extension is the same as in 0.2.0.
+
+### Changed
+
+- CI smoke test no longer checks the mouse pointer.
+  - Headless Shell starts with the pointer hidden, so the checks proved nothing.
+  - The manual checklist still covers pointer hiding.
+
 ## 0.2.0 (2026-12-17)
 
 The skeleton: a plain dark screensaver in GNOME Shell. No animation yet.
