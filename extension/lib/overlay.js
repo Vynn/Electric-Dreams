@@ -17,6 +17,11 @@
 //   reverse order. Both are reference-counted (Mutter's meta-cursor-tracker.c, Clutter's
 //   clutter-seat.c), so this can't undo a hide someone else holds, such as the
 //   magnifier's.
+//
+// The overlay owns the actors; the Saver's scene draws in them. The overlay tells it
+// when the monitors are about to go (beforeLayout), when there are new ones (onSurfaces),
+// and when the whole overlay is about to be destroyed (onDestroy), so the scene can stop
+// its modules while their actors still exist.
 
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
@@ -29,7 +34,17 @@ export const OVERLAY_NAME = 'electric-dreams-overlay';
 const FADE_MS = 400;
 
 export class Overlay {
-    constructor() {
+    /**
+     * @param {object} [hooks]
+     * @param {Function} [hooks.beforeLayout] - the monitor actors are about to be destroyed
+     * @param {Function} [hooks.onSurfaces] - onSurfaces(surfaces): one per monitor, each
+     *   {actor, x, y, width, height, monitor}
+     * @param {Function} [hooks.onDestroy] - the overlay is about to be destroyed
+     */
+    constructor({beforeLayout, onSurfaces, onDestroy} = {}) {
+        this._beforeLayout = beforeLayout;
+        this._onSurfaces = onSurfaces;
+        this._onDestroy = onDestroy;
         this._root = new St.Widget({name: OVERLAY_NAME, reactive: true, opacity: 0});
         Main.layoutManager.addTopChrome(this._root);
         this._layout();
@@ -48,18 +63,31 @@ export class Overlay {
     // actor with nothing painted gets no allocation on secondary monitors (a known Shell
     // quirk in 46 to 50).
     _layout() {
+        this._beforeLayout?.();
         this._root.destroy_all_children();
         this._root.set_position(0, 0);
         this._root.set_size(global.stage.width, global.stage.height);
+        const surfaces = [];
         for (const monitor of Main.layoutManager.monitors) {
-            this._root.add_child(new St.Widget({
+            const actor = new St.Widget({
                 style_class: 'electric-dreams-monitor',
                 x: monitor.x,
                 y: monitor.y,
                 width: monitor.width,
                 height: monitor.height,
-            }));
+                clip_to_allocation: true, // modules draw inside their own monitor
+            });
+            this._root.add_child(actor);
+            surfaces.push({
+                actor,
+                x: monitor.x,
+                y: monitor.y,
+                width: monitor.width,
+                height: monitor.height,
+                monitor: monitor.index,
+            });
         }
+        this._onSurfaces?.(surfaces);
     }
 
     _hidePointer() {
@@ -98,6 +126,11 @@ export class Overlay {
     destroy() {
         this._release();
         if (this._root) {
+            const onDestroy = this._onDestroy;
+            this._onDestroy = null;
+            this._beforeLayout = null;
+            this._onSurfaces = null;
+            onDestroy?.();
             const root = this._root;
             this._root = null;
             root.destroy();

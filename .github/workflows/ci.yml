@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Checks on every push and pull request (docs/plan/ci-plan.md).
-# Version and schema checks, pack, and a headless GNOME Shell smoke test on GNOME 50
-# (Ubuntu 26.04) and 51 (Ubuntu 26.10). Lint, unit tests, CodeQL and releases come later.
+# Lint (ESLint, GNOME's config), unit tests and the project's rules check, version and
+# schema checks, pack, and a headless GNOME Shell smoke test on GNOME 50 (Ubuntu 26.04)
+# and 51 (Ubuntu 26.10). CodeQL and releases come later.
 #
 # Actions are GitHub's own, pinned to the commit of a release:
-#   actions/checkout v7.0.1, actions/upload-artifact v7.0.2
+#   actions/checkout v7.0.1, actions/upload-artifact v7.0.2, actions/setup-node v7.2.0
 
 name: CI
 
@@ -17,6 +18,32 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # Exact versions from package-lock.json, each checked against its hash there.
+      - name: Install ESLint
+        run: npm ci
+      - name: ESLint
+        run: npx --no-install eslint .
+
+  unit:
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install gjs
+        run: apt-get update && apt-get install -y --no-install-recommends gjs
+      - name: Unit tests
+        run: gjs -m tests/unit/run.js
+      - name: Rules check
+        run: tools/check-rules.sh
+
   schema:
     runs-on: ubuntu-latest
     container: ubuntu:26.04

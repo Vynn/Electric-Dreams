@@ -60,6 +60,13 @@ if grep -E 'JS ERROR|JS WARNING|CRITICAL' "$log" | grep -qi 'electric'; then
     grep -E 'JS ERROR|JS WARNING|CRITICAL' "$log" | grep -i 'electric'
     status=1
 fi
+# Cogl's own warnings when a shader fails (mutter cogl-pipeline-*-glsl.c, 50.0 and
+# 51.0). They don't name the extension, so any of them fails the run.
+if grep -qE 'Shader compilation failed|Failed to (link|compile) GLSL program' "$log"; then
+    echo "FAIL: a shader failed to compile or link:"
+    grep -A3 -E 'Shader compilation failed|Failed to (link|compile) GLSL program' "$log"
+    status=1
+fi
 if ! grep -q 'smoke: passed' "$log"; then
     echo "FAIL: the test script didn't reach the end"
     status=1

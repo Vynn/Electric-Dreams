@@ -11,5 +11,6 @@ mkdir -p "$root/build"
 gnome-extensions pack "$root/extension" \
     --force \
     --out-dir="$root/build" \
-    --extra-source=lib
+    --extra-source=lib \
+    --extra-source=modules
 echo "Packed: $root/build/electric-dreams@vynn.github.io.shell-extension.zip"

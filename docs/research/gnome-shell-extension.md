@@ -128,6 +128,42 @@ Module by module:
 - **Nested session command.** gjs.guide gives `dbus-run-session gnome-shell --devkit
   --wayland` for GNOME 49 and later.
 
+## Shaders on GNOME 50 and 51
+
+Checked 2026-12-18 in the sources at tags 50.0 and 51.0 (GNOME's GitHub mirror).
+
+Documented:
+
+- GNOME Shell 51 removed `Shell.GLSLEffect` (`src/shell-glsl-effect.c` is gone).
+- Mutter 51 rebuilt `Clutter.ShaderEffect` on Cogl snippets: a `get_static_snippet`
+  virtual function, `new_with_snippet()`, and uniforms set by name
+  (`clutter/clutter/clutter-shader-effect.h`). Mutter 50's `Clutter.ShaderEffect` is
+  the old one, taking whole GLSL source (`CoglShader`, `CoglProgram`). No shader effect
+  class works in both.
+- GNOME Shell's own vignette (`js/ui/lightbox.js`) shows the swap: on 50 it subclasses
+  `Shell.GLSLEffect` (`vfunc_build_pipeline`, `add_glsl_snippet`, uniforms by
+  location); on 51, `Clutter.ShaderEffect` (`vfunc_get_static_snippet`, `Cogl.Snippet`,
+  uniforms by name). The GLSL is the same.
+- Burn My Windows (GPL-3.0; supports GNOME 45 to 51) does the same split in
+  [`src/Shader.js`](https://github.com/Schneegans/Burn-My-Windows/blob/main/src/Shader.js),
+  chosen by whether `Shell.GLSLEffect` exists. Its notes: on 51, `set_uniform_float`
+  takes the uniform's size from the length of the values passed, not from the count.
+- A lower-level path exists in both: an actor painting itself with its own Cogl
+  pipeline (`vfunc_paint_node`, `Clutter.PipelineNode`, `Cogl.Pipeline`, `Cogl.Snippet`)
+  or `Clutter.OffscreenEffect` with `vfunc_create_pipeline`. Neither Shell nor Burn My
+  Windows draws shaders this way.
+- Cogl logs `Shader compilation failed` or `Failed to link GLSL program` when a shader
+  fails (`cogl/cogl/driver/gl/cogl-pipeline-*-glsl.c`); the CI smoke test looks for them.
+- St can draw radial gradients from CSS (`background-gradient-direction: radial`, two
+  colours, a circle as wide as the actor's shorter side) in both versions.
+
+Analysis, not measured: a shader is no more work for the GPU than St gradients for a
+picture like Aurora (five overlapping full-screen gradients blend five textures per
+pixel), and it can do what St can't (`screen` blending, grain, a vignette). Cogl and
+Clutter make no stable-API promise and change between releases, so the less of them the
+extension touches, the less breaks later. That is why it uses GNOME Shell's own split
+(decision S1, 2026-12-18) rather than its own Cogl pipeline.
+
 ## Sources
 
 - Review guidelines: https://gjs.guide/extensions/review-guidelines/review-guidelines.html
@@ -138,6 +174,7 @@ Module by module:
 - Meta.Backend: https://mutter.gnome.org/meta/class.Backend.html
 - Meta.IdleMonitor: https://mutter.gnome.org/meta/class.IdleMonitor.html
 - Clutter.ShaderEffect: https://mutter.gnome.org/clutter/class.ShaderEffect.html
+- Burn My Windows, shader split for GNOME 45 to 51: https://github.com/Schneegans/Burn-My-Windows/blob/main/src/Shader.js
 - Clutter.KeyframeTransition: https://mutter.gnome.org/clutter/class.KeyframeTransition.html
 - Frame clocks per monitor: https://blogs.gnome.org/shell-dev/2020/07/02/splitting-up-the-frame-clock/
 - "Screensavers" extension review: https://extensions.gnome.org/review/76192

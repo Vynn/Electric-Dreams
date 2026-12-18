@@ -1,7 +1,8 @@
 # Development
 
 How the project is laid out, built and tested, and how the extension works. Milestone 2
-(the skeleton) is written; see "Verification status" for how far it has been checked.
+(the skeleton) is released; milestone 3 (the Clock over Aurora) works in GNOME 50.1
+sessions, nested and real, and hasn't run in CI yet. See "Verification status" for how far each part is checked.
 
 ## Folder layout
 
@@ -16,18 +17,39 @@ extension/                    what gets packed and installed
     idle.js                   Mutter idle and user-active watches
     inhibitor.js              gnome-session idle inhibitor while showing
     overlay.js                one actor per monitor, modal grab, hidden pointer, fades
+    scene.js                  the layers (background, face) on every monitor     *
+    track.js                  one layer: shows a module, cross-fades, cycles     *
+    registry.js               the modules, each a background or a face           *
+    context.js, context/      a module's context; one helper per file            *
+    timebase.js               shared start time and seed, the virtual canvas     *
+    theme.js                  values shared between layers (the accent colour)   *
+    host.js                   what the files marked * need from Shell
+    motion.js                 reduced motion, from GNOME's settings
+    compat.js                 GNOME 50/51 differences: the shader effect
+  modules/
+    index.js                  every module, and what the scene shows
+    aurora/                   background: module.js; shader.js, palettes.js, field.js *
+    clock/                    face: module.js; logic.js *
+tests/unit/                   unit tests for the files marked *, plain gjs
 tests/shell/                  headless Shell smoke test (not shipped)
   smoke.js                    automation script run inside Shell
   run-shell-test.sh           CI wrapper (installs packages: CI only)
-tools/                        pack, install, uninstall, nested session, version check
+tools/                        pack, install, uninstall, nested session, version and
+                              rules checks
+design/                       design studies: standalone HTML, open in a browser
+package.json, package-lock.json, .npmrc, eslint.config.js   ESLint (development only)
 .github/workflows/ci.yml      GitHub checks
 docs/plan/                    approved plans: the extension, and GitHub CI
 docs/research/                background research, with sources
 docs/manual-tests.md          what only a real session can show
 prototype/                    the browser prototype, kept as a reference
-build/                        packed zip and test logs (git-ignored)
+build/                        packed zip, test logs, npm cache (git-ignored)
+node_modules/                 ESLint and its packages (git-ignored)
 private/                      git-ignored: personal notes and data, never committed
 ```
+
+Files marked * import nothing from GNOME Shell or `gi://`, so the unit tests run them
+under plain `gjs`; `tools/check-rules.sh` keeps them that way.
 
 ## Building
 
@@ -107,6 +129,30 @@ A nested session prints to the terminal it was started from.
   (the [CI plan](plan/ci-plan.md)'s trial notes say why).
   `tests/shell/run-shell-test.sh` installs packages with apt, so it's for CI containers
   only. Docker could run the same containers here; not set up yet.
+- **Unit tests, any time:** `gjs -m tests/unit/run.js`. Covers the files marked * in the
+  layout, with a fake host (`tests/unit/fake-host.js`) whose clock the tests move by
+  hand, so nothing waits and nothing depends on timing. One test reads the design study
+  to check it still runs the same shader as `modules/aurora/shader.js`. CI runs it in
+  an `ubuntu:26.04` container.
+- **Rules check:** `tools/check-rules.sh`. SPDX lines, no Gtk/Gdk/Adw inside Shell, no
+  Shell libraries in `prefs.js`, the * files free of Shell imports, no private Shell
+  API on `Main` or `global`, and every JavaScript file parses. CI runs it with the unit
+  tests.
+- **Lint:** ESLint with GNOME's own configuration (`eslint.config.js`, the same rules as
+  GNOME Shell's). Needs Node and npm. From the repository root:
+
+  ```bash
+  npm ci
+  ```
+
+  ```bash
+  npx --no-install eslint .
+  ```
+
+  `npm ci` installs the exact versions in `package-lock.json` and checks each against
+  its hash there; `.npmrc` stops packages running install scripts. npm keeps its cache
+  in your home folder unless told otherwise; to keep it in `build/`, put
+  `npm_config_cache=build/npm-cache` before the command.
 - **Manual:** [manual-tests.md](manual-tests.md).
 - **Prototype:** open `prototype/tests/index.html` in a browser; the title ends in PASS
   or FAIL. If the browser blocks `file://` pages from loading each other's scripts:
@@ -135,8 +181,27 @@ other object, watch and signal belongs to the Saver, so tear-down is one call.
 4. On the next input the watch fires: the inhibitor is released, the grab is dropped and
    the pointer comes back at once, and the overlay fades out and destroys itself.
 
-Milestone 2 has no time limit. The hand-over to GNOME's blanking and lock comes in
-milestone 7.
+5. While it shows, a `Scene` draws in the overlay's monitor actors: on each monitor, a
+   slot per layer (the background below, the face above), and in each slot the
+   layer's current module. Each module gets its own context per monitor; everything it
+   starts through the context, and every actor under its layer, goes when it stops.
+   The overlay calls the scene before its monitor actors go (hot-plug, closing), so
+   modules always stop first.
+6. **Aurora** (background): a `St.Widget` with a shader effect from `compat.js`. Thirty
+   times a second, JavaScript works out the colours (blending slowly through four
+   themes) and where the five blobs are, and sets them as uniforms. Once a second it
+   shares its accent colour through the theme.
+7. **Clock** (face): St labels in fixed-width slots for the digits, a hairline and the
+   date, in a group that drifts on a Lissajous path within the monitor. It ticks on
+   the second, takes its tint from the background's accent, and follows GNOME's
+   12/24-hour setting.
+8. **Reduced motion:** `motion.js` reads GNOME's reduced-motion and animation settings
+   each time the saver shows. Either one makes modules move at 0.4 speed with
+   twice-as-long fades; nothing stops. Eases pass `animationRequired`, because Shell's
+   `ease()` otherwise jumps to the end when animations are off.
+
+It has no time limit yet. The hand-over to GNOME's blanking and lock comes in
+milestone 4.
 
 ## GNOME 50 and 51
 
@@ -149,7 +214,8 @@ The extension supports both, and `metadata.json` lists `"shell-version": ["50", 
 - Check every API against both versions' source before using it, and add it to the
   table below.
 
-Milestone 2 needs no `compat.js`: every API it uses is the same in 50 and 51.
+`compat.js` holds one difference so far: the shader effect (`Shell.GLSLEffect` on 50,
+`Clutter.ShaderEffect` on 51). See the [research notes](research/gnome-shell-extension.md#shaders-on-gnome-50-and-51).
 
 ### APIs checked
 
@@ -170,17 +236,31 @@ noted.
 | `gnome-shell-test-tool --headless --extension`; automation script `run()` and `METRICS`; `Scripting.sleep`, `waitLeisure` | `tests/shell/` | gnome-shell `src/gnome-shell-test-tool.in`, `js/ui/scripting.js` | yes | yes |
 | `Main.extensionManager.lookup`, `enableExtension`, `disableExtension`, `.stateObj` | `tests/shell/smoke.js` | gnome-shell `js/ui/extensionSystem.js` | yes | yes |
 | `version-name` in `metadata.json`, shown by `gnome-extensions info`; 1 to 16 letters, digits, spaces and periods (checked 2026-12-17) | `metadata.json` | gnome-shell `subprojects/extensions-tool/src/main.c`, `data/dbus-interfaces/org.gnome.Shell.Extensions.xml`; the format rule from [gjs.guide](https://gjs.guide/extensions/overview/anatomy.html) | yes | yes |
+| GLib `timeout_add` (`g_timeout_add_full`), `source_remove`, `get_monotonic_time`, `PRIORITY_DEFAULT`, `SOURCE_REMOVE` / `SOURCE_CONTINUE`; `DateTime.new_now_local`, `format`, `get_hour` / `minute` / `second` / `microsecond` (2026-12-18) | `host.js`, `clock/module.js` | glib `glib/gmain.h`, `glib/gdatetime.h` at 2.88.0 (Ubuntu 26.04) and 2.90.0 (26.10) | yes | yes |
+| `Clutter.Timeline`: `actor`, `duration`, `repeat-count`, `new-frame`, `start`, `stop` (2026-12-18) | `host.js` | mutter `clutter/clutter/clutter-timeline.c` | yes | yes |
+| `ease()` with `animationRequired`, `repeatCount`, `autoReverse`; durations become 0 with animations off unless `animationRequired` (2026-12-18) | `host.js`, `clock/module.js` | gnome-shell `js/ui/environment.js`, `js/misc/animationUtils.js` | yes | yes |
+| `Shell.GLSLEffect`: `vfunc_build_pipeline`, `add_glsl_snippet`, `get_uniform_location`, `set_uniform_float`; gone in 51 (2026-12-18) | `compat.js` | gnome-shell `src/shell-glsl-effect.h`, `js/ui/lightbox.js` | yes | gone |
+| `Clutter.ShaderEffect`: `vfunc_get_static_snippet`, `set_uniform_float` by name; `Cogl.Snippet.new`, `set_replace`, `Cogl.SnippetHook.FRAGMENT` (2026-12-18) | `compat.js` | mutter `clutter/clutter/clutter-shader-effect.h` and `.c`, `cogl/cogl/cogl-snippet.h`; gnome-shell `js/ui/lightbox.js` | old API | yes |
+| `Clutter.Effect.queue_repaint`; actor `remove_all_transitions`, `pivot-point`, `scale-x`, `translation-x`/`-y`, `clip-to-allocation`; animation modes `LINEAR`, `EASE_IN_OUT_QUAD`, `EASE_OUT_QUART`, `EASE_IN_OUT_SINE` (2026-12-18) | `aurora/module.js`, `clock/module.js`, `host.js` | mutter `clutter/clutter/clutter-effect.h`, `clutter-actor.h`, `clutter-actor.c`, `clutter-enums.h` | yes | yes |
+| St CSS: `font-weight` (numbers), `margin-*`, `background-gradient-direction: radial`, `-start`, `-end`; `St.Widget` `style`; `St.BoxLayout` `orientation` (`vertical` gone in 51) (2026-12-18) | `clock/module.js` | gnome-shell `src/st/st-theme-node.c`, `st-widget.c`, `st-box-layout.c` | yes | yes |
+| `Main.layoutManager.monitors[i].index` (2026-12-18) | `overlay.js` | gnome-shell `js/ui/layout.js` | yes | yes |
+| GSettings `org.gnome.desktop.a11y.interface reduced-motion` (`'no-preference'`, `'reduce'`), `org.gnome.desktop.interface enable-animations` and `clock-format` (2026-12-18) | `motion.js`, `clock/module.js` | gsettings-desktop-schemas `schemas/*.gschema.xml.in`, `headers/gdesktop-enums.h` at 50.0 and 51.0 | yes | yes |
 | Mutter `ResetIdletime` over D-Bus, only with `MUTTER_DEBUG_RESET_IDLETIME` | `tests/shell/smoke.js` | mutter `src/backends/meta-idle-manager.c` (51 only); the object path `/org/gnome/Mutter/IdleMonitor/Core` is not checked in source. Both work in CI on 50.1 and 51.0 (2026-12-17) | ran | yes |
 
-n/c: not checked. ran: not checked in source, but works in practice. The gnome-session
-XML was read on its main branch, not a release tag.
+n/c: not checked. ran: not checked in source, but works in practice. gone: removed in
+that version. old API: present, but not the one used. The gnome-session XML was read on
+its main branch, not a release tag.
 
 ## Verification status
 
 | Part | How far it's verified |
 | --- | --- |
 | Extension (milestone 2) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. In the real session on GNOME 50.1 (2026-12-17, owner): shows after the 3-minute default on every monitor section, edge to edge, including a mirrored output, and closes on a key press and on mouse movement, with no Electric Dreams lines in the Shell log. It stays off while a video plays in a Firefox window (the app's idle inhibitor holds the idle watch, as Mutter's source says). While it shows, its own inhibitor keeps GNOME from blanking past GNOME's delay, and it releases the inhibitor on input (tests 7 and 8, checked with a 20-second log of `gnome-session-inhibit --list` and the lock state). A click alone closes it too. Disabling while it shows, re-enabling, locking and unlocking, and a display change on a mirrored output all behave as intended (tests 9 to 12), and a changed idle delay applies from the next idle period (test 13). Every milestone 2 manual test has passed once on GNOME 50.1. The CI smoke test passes on GNOME 50.1 and 51.0 in a headless session (2026-12-17): shows after the idle delay, closes on simulated activity, tears down when disabled while showing, works again after re-enabling, with no Electric Dreams errors in the log. CI can't test the idle inhibitor (no gnome-session in the container) or pointer hiding (a headless session starts with the pointer already hidden, seen in run 50201106907). Not yet tried on a GNOME 51 desktop. The `version-name` added for 0.2.0 is from the source; not yet seen in `gnome-extensions info` |
-| Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes |
+| Core: registry, context and helpers, timebase, theme, track, scene | 38 unit tests pass under GJS 1.88 (2026-12-18), with a fake host: cleanup leaves nothing, cross-fades, cycling, hot-plug, a module failing on one monitor, layers in order, the shared theme. Runs inside Shell as part of the saver (below) |
+| Aurora, Clock, `compat.js`, `host.js`, `motion.js`, wiring in `saver.js` and `overlay.js` (milestone 3) | Every API checked in the 50.0 and 51.0 sources (table above); every file parses; the modules' arithmetic is unit-tested; packs into the zip. Works in a nested and a real GNOME 50.1 session (owner, 2026-12-18): installs, enables, shows the Clock over the Aurora after the idle delay, looks as designed, and closes on input. Not yet tested: disabling while it shows, locking, hot-plug, the clock format and reduced-motion settings, CPU and GPU use (tests 9 to 12 and 17 to 22). Not yet run in CI or on GNOME 51, so the GNOME 51 shader path is unchecked |
+| Lint and rules check | ESLint (GNOME's configuration) passes on the repository, and `tools/check-rules.sh` passes; each of its six rules fails as intended on a copy with one break each (2026-12-18). Not yet run in CI |
+| Design study `design/clock-over-aurora.html` | Runs in a browser with no console errors (2026-12-18). Worst contrast over the shader with the chosen settings, two runs with different window sizes and random fields, each over one loop of the four themes: time 5.5:1 and 7.4:1; date at 85 % opacity 4.75:1 and 5.7:1, at 90 % (chosen) 6.2:1 (second run only). 36 points sampled under each line per step; thin strokes and anti-aliasing aren't modelled |
+| Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's new checks (both layers, shader errors), haven't run yet |
 | `tools/check-version.sh` | Passes on the repo at 0.2.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes |
 | `tools/install-dev.sh`, `uninstall-dev.sh` | Work on GNOME 50.1 in the real session (owner, 2026-12-17) |
@@ -195,7 +275,23 @@ a release (commits read from the action repositories' tags on 2026-12-16):
 | --- | --- | --- | --- |
 | `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT |
 | `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | MIT |
+| `actions/setup-node` | v7.2.0 | `8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (read 2026-12-18) | MIT |
 
 The CI containers are the official `ubuntu:26.04` and `ubuntu:26.10` images from Docker
-Hub. Development tools added later (ESLint) will be recorded here with source, version,
-hash and license.
+Hub.
+
+Development only, never packed into the extension: ESLint, installed by npm into
+`node_modules/` from `package.json` and `package-lock.json` (2026-12-18). The versions
+match GNOME Shell 51.0's own `tools/package-lock.json`.
+
+| Package | Version | Source | Checked by | License |
+| --- | --- | --- | --- | --- |
+| `eslint` | 9.38.0 | npm registry | SHA-512 in `package-lock.json` | MIT |
+| `eslint-config-gnome` | commit `c479d059e8d9ea99c3b53c2ea43abf7fdb05eb51` | git, gitlab.gnome.org/World/javascript/eslint-config-gnome | the git commit hash only (npm records no file hash for git packages) | MIT OR LGPL-2.1-or-later |
+| 103 other packages they need | as in `package-lock.json` | npm registry | SHA-512 in `package-lock.json` | MIT (69), Apache-2.0 (15), ISC (7), BSD-2-Clause (6), BSD-3-Clause (2), and one each of Apache-2.0 AND MIT, CC-BY-3.0 (`spdx-exceptions`, data), 0BSD, CC0-1.0, Python-2.0 (`argparse`) |
+
+This meets the hash rule: `npm ci` checks every registry download against the
+SHA-512 hashes in `package-lock.json`, and the git package is pinned to its full
+commit. npm marks every ESLint 9 release as no longer supported
+(ESLint 10 is current); GNOME's configuration is built for ESLint 9, as GNOME Shell
+itself uses it.

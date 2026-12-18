@@ -37,6 +37,13 @@ differ.
 - **50/51 differences live only in `extension/lib/compat.js`**, chosen by checking
   whether an API exists, not by version number.
 - **No test hooks in the shipped extension.** Tests use Shell's own objects and settings.
+- **The core stays plain JavaScript.** Registry, context and its helpers, timebase,
+  theme, track, scene, and each module's arithmetic (`palettes.js`, `field.js`,
+  `shader.js`, `logic.js`) import nothing from `gi://` or Shell; what they need from
+  Shell goes through `lib/host.js`. That is what lets the unit tests run them.
+- **Modules** live in `extension/modules/<id>/` and are listed in `modules/index.js`.
+  A module is a background or a face, and makes everything through its `ctx` or under
+  its own layer, so stopping it leaves nothing.
 - Every source file starts with `SPDX-License-Identifier: GPL-3.0-or-later` in a comment.
 
 ## Tests and commands
@@ -44,8 +51,10 @@ differ.
 - Pack: `tools/pack.sh`. Schema: `glib-compile-schemas --strict --dry-run extension/schemas`.
 - Version: `tools/check-version.sh` checks that `version-name` in `metadata.json`, the
   README, CHANGELOG and ROADMAP agree. Run it before every commit; CI runs it too.
-- Syntax check without Shell: `gjs -m <file>` reports a SyntaxError if there is one; an
-  ImportError for a `resource:///org/gnome/shell/…` path is expected outside Shell.
+- Unit tests: `gjs -m tests/unit/run.js`. Rules check (SPDX, imports, private API,
+  every file parses): `tools/check-rules.sh`. Both run in CI.
+- Lint: `npm ci`, then `npx --no-install eslint .` (GNOME's ESLint configuration). Use
+  `npm_config_cache=build/npm-cache` so npm's cache stays in the project.
 - Nested session: `tools/nested.sh` (needs `mutter-dev-bin`). Opens a window on the
   owner's desktop: the owner runs it, or Claude asks first.
 - Own session: `tools/install-dev.sh` and `tools/uninstall-dev.sh` write outside the

@@ -11,6 +11,10 @@ It shows a plain dark field on every monitor, with no animation yet, and hides t
 pointer. It runs until you touch the keyboard or mouse: there is no time limit, so while
 it shows, GNOME doesn't blank the screen.
 
+The code on `main` is ahead of that release: it shows a large clock drifting over a
+slowly moving, colour-blending background (milestone 3). It works in a nested and a real
+GNOME 50.1 session; it hasn't run in CI or on GNOME 51 yet.
+
 ## Supported GNOME versions
 
 GNOME Shell 50 (Ubuntu 26.04 LTS) and 51, on Wayland. GNOME 50 is tested by hand on a
@@ -22,7 +26,8 @@ desktop yet.
 
 GNOME Shell 50 or 51. The tools used to pack and install it (`gnome-extensions`,
 `glib-compile-schemas`) come with GNOME. Testing in a window needs the `mutter-dev-bin`
-package.
+package. For development: the unit tests need only `gjs` (part of GNOME); linting needs
+Node and npm.
 
 ## Trying it
 
@@ -60,6 +65,7 @@ To remove it: `tools/uninstall-dev.sh`.
 | [Changelog](CHANGELOG.md) | What changed in each version |
 | [Development](docs/development.md) | Layout, building, testing, logs, compatibility rule |
 | [Manual tests](docs/manual-tests.md) | What only a real GNOME session can show |
+| [Design study](design/clock-over-aurora.html) | The Clock over the Aurora, open in a browser |
 
 ## Browser prototype
 

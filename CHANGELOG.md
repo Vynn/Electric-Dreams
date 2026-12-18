@@ -2,10 +2,36 @@
 
 ## Unreleased
 
-Test change only. The extension is the same as in 0.2.0.
+Milestone 3, in progress: the Clock over an Aurora background. Works in a nested and a
+real GNOME 50.1 session; not yet run in CI.
+
+### Added
+
+- Clock, over the background on every monitor:
+  - Large, light digits; a changed digit slides up and fades.
+  - A hairline under the time fills over each minute. The date sits below.
+  - Drifts slowly around the monitor, so nothing burns in.
+  - 12- or 24-hour, from GNOME's own clock setting.
+  - Tinted from the background's colours, with a dark shade behind it for contrast.
+- Aurora background: soft light drifting and blending.
+  - Drawn by a shader, on GNOME 50 and 51.
+  - Colours blend slowly through four themes, 3 minutes each, without stopping.
+  - Drawn at 55 % brightness, 30 frames a second.
+- Reduced motion. GNOME's reduced-motion setting, or animations turned off, make the
+  saver slower, with longer fades. It never stops moving.
+- Inside:
+  - Modules, layers and a shared clock, ported from the browser prototype. Built so
+    more backgrounds and faces can be added.
+  - Unit tests that run with plain `gjs`.
+  - A check of the project's own rules (`tools/check-rules.sh`).
+  - ESLint with GNOME's configuration, for development only.
+  - CI: lint and unit test jobs. The smoke test checks both layers show, and fails if
+    a shader doesn't compile.
+- Design study: `design/clock-over-aurora.html`.
 
 ### Changed
 
+- The plain dark field is now the Aurora with the Clock over it.
 - CI smoke test no longer checks the mouse pointer.
   - Headless Shell starts with the pointer hidden, so the checks proved nothing.
   - The manual checklist still covers pointer hiding.

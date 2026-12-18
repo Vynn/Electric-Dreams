@@ -4,8 +4,10 @@
 // tests/shell/run-shell-test.sh). Not shipped in the extension zip, and the extension
 // has no test hooks: this script only uses Shell's own objects and settings.
 //
-// Checks, in order: the saver appears after the idle delay; activity closes it;
-// disabling the extension while it shows tears everything down; enabling it again works.
+// Checks, in order: the saver appears after the idle delay, with the Aurora background
+// and the Clock face on every monitor; activity closes it; disabling the extension
+// while it shows tears everything down; enabling it again works. run-shell-test.sh
+// also fails the run if a shader fails to compile.
 // No pointer checks: a headless Shell starts with the pointer already hidden (seen in
 // CI on 50.1 and 51.0), so they passed whatever the extension did. Pointer hiding is a
 // manual test (5a in docs/manual-tests.md).
@@ -31,10 +33,25 @@ function overlayShowing() {
     return Main.layoutManager.uiGroup.get_children().some(a => a.name === OVERLAY_NAME);
 }
 
+// The module layers on each monitor actor of the overlay (see lib/scene.js and
+// lib/track.js for the names).
+function moduleLayers() {
+    const overlay = Main.layoutManager.uiGroup.get_children().find(a => a.name === OVERLAY_NAME);
+    return overlay.get_children().map(monitor => monitor.get_children()
+        .flatMap(slot => slot.get_children().map(layer => layer.name)));
+}
+
+function check(what, ok) {
+    if (!ok)
+        throw new Error(`Check failed: ${what}`);
+}
+
 async function waitFor(what, test, seconds) {
     for (let waited = 0; waited < seconds * 1000; waited += 250) {
         if (test())
             return;
+        // Polling on purpose: each wait depends on the one before.
+        // eslint-disable-next-line no-await-in-loop
         await Scripting.sleep(250);
     }
     throw new Error(`Timed out after ${seconds} s waiting for: ${what}`);
@@ -70,6 +87,12 @@ export async function run() {
 
     console.log('smoke: waiting for the saver');
     await waitFor('the saver to show', overlayShowing, SHOW_TIMEOUT);
+    const layers = moduleLayers();
+    console.log(`smoke: layers on each monitor: ${JSON.stringify(layers)}`);
+    check('Aurora and Clock on every monitor', layers.length > 0 && layers.every(names =>
+        names.length === 2 && names[0] === 'electric-dreams-aurora' && names[1] === 'electric-dreams-clock'));
+    // Long enough for the shader to draw and the clock to tick a few times.
+    await Scripting.sleep(3000);
 
     console.log('smoke: simulating activity');
     await resetIdletime();

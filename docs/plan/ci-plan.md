@@ -9,8 +9,8 @@ on the maintainer's sign-off.
 
 | Job | What it does | Runs on |
 | --- | --- | --- |
-| lint | ESLint with GNOME Shell's recommended config | ubuntu-latest, Node (dev only) |
-| unit | Core tests (registry, context, player, timebase) under plain `gjs` | `ubuntu:26.04` container |
+| lint | ESLint with GNOME's configuration, `npm ci` from the lockfile (added in milestone 3) | ubuntu-latest, Node 22 via `actions/setup-node` |
+| unit | Unit tests under plain `gjs` (core and the modules' arithmetic), then `tools/check-rules.sh` (added in milestone 3) | `ubuntu:26.04` container |
 | schema | `tools/check-version.sh` (added in 0.2.0), then `glib-compile-schemas --strict --dry-run extension/schemas` | same container |
 | pack | `gnome-extensions pack` into a zip, kept as a workflow artifact | same container |
 | shell-50 | Headless GNOME Shell smoke test (section 2) | `ubuntu:26.04` container (GNOME 50) |
@@ -44,10 +44,11 @@ Open questions from the plan, and where they stand after the milestone 2 trial:
   container without systemd, given an empty system bus and no `/run/systemd/seats`
   folder (see "Trial notes"). Missing system services (NetworkManager, UPower and so on)
   log warnings; the test only fails on lines that name Electric Dreams.
-- Still open, until there are shaders (milestone 5): that shaders compile and draw with
-  software rendering (Mesa llvmpipe), since runners have no GPU. Shell itself starts
-  and draws with it. If shaders don't, the test still catches load and API errors;
-  shader output then gets checked by hand on real hardware.
+- Partly answered from milestone 3: the smoke test fails if Cogl logs a shader that
+  doesn't compile or link, so compiling is checked on 50 and 51 (software rendering,
+  Mesa 26.2.4 in the containers). Still open: whether it draws correctly there. Until
+  that's checked (a screenshot from the test script, if Shell's API allows it), shader
+  output is checked by hand on real hardware.
 - Answered (2026-12-17): `gnome-shell-test-tool` makes Shell quit by itself when the
   automation script ends, with an error code if the script failed. No timeout kill is
   needed; `run-shell-test.sh` keeps a 300-second limit as a guard.
@@ -94,7 +95,8 @@ failure can be reproduced without pushing.
 tests/shell/
 ├── driver/                   test-only extension, never shipped
 └── run-shell-test.sh         used by CI and locally
-eslint.config.js, package.json (dev dependencies only)
+eslint.config.js, package.json, package-lock.json, .npmrc (dev dependencies only)
+tools/check-rules.sh
 SECURITY.md
 ```
 

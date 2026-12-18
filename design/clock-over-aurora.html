@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+  Design study: the Clock over an Aurora background, for milestone 3.
+  Open this file in a browser; it needs nothing else.
+
+  The Aurora here is drawn by the fragment shader the extension would ship (change
+  list 4, option S1): the GLSL in AURORA_DECLARATIONS and AURORA_CODE is written as a
+  Cogl snippet (cogl_tex_coord_in, cogl_color_out), and this page runs it with WebGL by
+  defining those two names. JS works out where the blobs are each frame and passes them
+  in as uniforms, as the extension would. The prototype's CSS Aurora is here too, to
+  compare against.
+
+  Press H to hide or show the panel.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study: Clock over Aurora</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #000;
+    font: 15px/1.4 'Ubuntu Sans', Ubuntu, Cantarell, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #aurora-gl, #aurora-css { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #aurora-css[hidden], #aurora-gl[hidden] { display: none; }
+
+  /* ---------- the prototype's CSS Aurora, unchanged apart from names ---------- */
+  @property --au-base { syntax: '<color>'; inherits: true; initial-value: #02060c; }
+  @property --au-glow { syntax: '<color>'; inherits: true; initial-value: #06231f; }
+  @property --au-c1 { syntax: '<color>'; inherits: true; initial-value: #00e0a4; }
+  @property --au-c2 { syntax: '<color>'; inherits: true; initial-value: #1b7cff; }
+  @property --au-c3 { syntax: '<color>'; inherits: true; initial-value: #7a3cff; }
+  @property --au-c4 { syntax: '<color>'; inherits: true; initial-value: #00b3ff; }
+  @property --au-c5 { syntax: '<color>'; inherits: true; initial-value: #2affd5; }
+  #aurora-css {
+    overflow: hidden;
+    background: radial-gradient(120% 90% at 50% 115%, var(--au-glow), var(--au-base) 70%);
+    transition: --au-base 20s linear, --au-glow 20s linear, --au-c1 20s linear,
+      --au-c2 20s linear, --au-c3 20s linear, --au-c4 20s linear, --au-c5 20s linear;
+  }
+  .au-field { position: absolute; inset: -40vmax; animation: au-turn 240s linear infinite; }
+  .au-blob {
+    position: absolute; left: 50%; top: 50%;
+    width: var(--size); height: var(--size);
+    margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+    border-radius: 50%;
+    background: radial-gradient(closest-side, var(--c), transparent);
+    opacity: 0.55; mix-blend-mode: screen;
+    animation: au-wander 60s ease-in-out infinite;
+  }
+  .au-grain {
+    position: absolute; inset: -50%; opacity: 0.08; pointer-events: none; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: au-grain 1.2s steps(6) infinite;
+  }
+  #aurora-css::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 45%, rgba(0, 0, 0, 0.55));
+  }
+  @keyframes au-turn { to { transform: rotate(360deg); } }
+  @keyframes au-wander {
+    0%, 100% { transform: translate(var(--x0), var(--y0)) scale(var(--s0)); }
+    33% { transform: translate(var(--x1), var(--y1)) scale(var(--s1)); }
+    66% { transform: translate(var(--x2), var(--y2)) scale(var(--s2)); }
+  }
+  @keyframes au-grain {
+    0% { transform: translate(0, 0); } 20% { transform: translate(-3%, 2%); }
+    40% { transform: translate(2%, -4%); } 60% { transform: translate(-4%, -1%); }
+    80% { transform: translate(3%, 3%); } 100% { transform: translate(0, 0); }
+  }
+  body.reduced .au-grain { animation: none; }
+
+  /* ---------- the prototype's Clock, with its own dark ground taken away ---------- */
+  @property --clock-hue { syntax: '<number>'; inherits: true; initial-value: 30; }
+  .clock {
+    --clock-hue: 30;
+    --ink: hsl(var(--clock-hue) 35% 90%);
+    position: fixed; inset: 0; overflow: hidden;
+    color: var(--ink);
+    transition: --clock-hue 6s linear;
+    font-family: 'Ubuntu Sans', Ubuntu, Cantarell, system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .clock__x, .clock__y { position: absolute; inset: 0; display: grid; place-items: center; }
+  .clock__x { animation: clock-x 97s ease-in-out infinite alternate; }
+  .clock__y { animation: clock-y 71s ease-in-out infinite alternate; }
+  body.reduced .clock__x { animation-duration: 242s; }
+  body.reduced .clock__y { animation-duration: 178s; }
+  .clock__face { position: relative; display: grid; justify-items: center; font-size: min(15vw, 26vh); line-height: 1; }
+  /* What sits behind the face: the prototype's coloured glow, a dark shade, or nothing. */
+  .clock__halo { position: absolute; inset: -45% -25%; z-index: -1; }
+  .halo-glow .clock__halo { background: radial-gradient(closest-side, hsl(var(--clock-hue) 60% 50% / 0.16), transparent); }
+  .halo-shade .clock__halo { background: radial-gradient(closest-side, rgb(0 0 0 / 0.45), transparent); }
+  .halo-none .clock__halo { display: none; }
+  .clock__time { display: flex; align-items: center; font-weight: 300; letter-spacing: -0.02em; }
+  .clock__group { display: flex; }
+  .clock__slot { position: relative; display: inline-block; width: 0.6em; height: 1em; overflow: hidden; }
+  .clock__digit {
+    position: absolute; inset: 0; text-align: center;
+    transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1), opacity 0.7s ease;
+  }
+  .clock__digit.is-entering { transform: translateY(60%); opacity: 0; transition: none; }
+  .clock__digit.is-leaving { transform: translateY(-60%); opacity: 0; }
+  body.reduced .clock__digit { transition: opacity 1.4s ease; }
+  body.reduced .clock__digit.is-entering, body.reduced .clock__digit.is-leaving { transform: none; }
+  .clock__colon { width: 0.32em; text-align: center; transform: translateY(-0.06em); animation: clock-breathe 2s ease-in-out infinite alternate; }
+  .clock__ampm { align-self: flex-start; margin: 0.9em 0 0 0.35em; font-size: 0.16em; font-weight: 400; letter-spacing: 0.04em; opacity: 0.6; }
+  .clock__minute { width: 100%; height: max(1px, 0.012em); background: hsl(var(--clock-hue) 30% 90% / 0.12); overflow: hidden; margin-top: 0.08em; }
+  .clock__minute i { display: block; height: 100%; background: currentColor; opacity: 0.55; transform-origin: left center; animation: clock-minute 60s linear infinite; }
+  /* 0.62 in the prototype; 0.9 keeps the date at 4.5:1 or more over the shader at 55 % (2026-12-18). */
+  .clock__date { margin-top: 1em; font-size: 0.11em; font-weight: 400; letter-spacing: 0.01em; opacity: 0.9; }
+  @keyframes clock-x { from { transform: translateX(calc(var(--ax, 0px) * -1)); } to { transform: translateX(var(--ax, 0px)); } }
+  @keyframes clock-y { from { transform: translateY(calc(var(--ay, 0px) * -1)); } to { transform: translateY(var(--ay, 0px)); } }
+  @keyframes clock-breathe { from { opacity: 0.35; } to { opacity: 0.85; } }
+  @keyframes clock-minute { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+  /* ---------- study panel ---------- */
+  .panel {
+    position: fixed; left: 16px; bottom: 16px; width: 300px;
+    padding: 14px 16px 12px;
+    border-radius: 12px;
+    background: rgb(12 13 17 / 0.88);
+    border: 1px solid rgb(255 255 255 / 0.1);
+    color: #ecebe8;
+    font-size: 13px;
+    backdrop-filter: blur(12px);
+  }
+  .panel[hidden] { display: none; }
+  .panel h1 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+  .panel .row { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 8px; margin: 6px 0; }
+  .panel label { color: #c9c7c2; }
+  .panel select {
+    font: inherit; color: #ecebe8; background: #23252b;
+    border: 1px solid rgb(255 255 255 / 0.18); border-radius: 6px; padding: 3px 6px;
+  }
+  .panel select:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 1px; }
+  .readout { margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.1); }
+  .readout div { display: flex; justify-content: space-between; margin: 3px 0; font-variant-numeric: tabular-nums; }
+  .readout .ok { color: #9be3b0; }
+  .readout .low { color: #ffb4a2; }
+  .hint { margin: 8px 0 0; color: #b5b2ad; font-size: 12px; }
+</style>
+</head>
+<body class="halo-shade">
+
+<canvas id="aurora-gl" aria-hidden="true"></canvas>
+<div id="aurora-css" hidden aria-hidden="true"><div class="au-field"></div><div class="au-grain"></div></div>
+
+<div class="clock" id="clock" aria-hidden="true">
+  <div class="clock__x"><div class="clock__y"><div class="clock__face">
+    <div class="clock__halo"></div>
+    <div class="clock__time"><span class="clock__group" data-g="h"></span><span class="clock__colon">:</span><span class="clock__group" data-g="m"></span><span class="clock__ampm"></span></div>
+    <div class="clock__minute"><i></i></div>
+    <div class="clock__date"></div>
+  </div></div></div>
+</div>
+
+<section class="panel" id="panel" aria-label="Study controls">
+  <h1>Clock over Aurora</h1>
+  <div class="row"><label for="bg">Background</label>
+    <select id="bg">
+      <option value="gl">Shader (would ship)</option>
+      <option value="css">Prototype CSS</option>
+    </select>
+  </div>
+  <div class="row"><label for="palette">Palette</label>
+    <select id="palette">
+      <option value="cycle">Cycling, constant (3 min a theme)</option>
+      <option value="0">Boreal</option>
+      <option value="1">Tide</option>
+      <option value="2">Ember</option>
+      <option value="3">Bloom</option>
+    </select>
+  </div>
+  <div class="row"><label for="tint">Clock tint</label>
+    <select id="tint">
+      <option value="wheel">Colour wheel (as designed)</option>
+      <option value="palette" selected>From the palette (chosen)</option>
+    </select>
+  </div>
+  <div class="row"><label for="halo">Behind the clock</label>
+    <select id="halo">
+      <option value="glow">Glow (as designed)</option>
+      <option value="shade" selected>Dark shade (chosen)</option>
+      <option value="none">Nothing</option>
+    </select>
+  </div>
+  <div class="row"><label for="level">Background level</label>
+    <select id="level">
+      <option value="1">100 % (as designed)</option>
+      <option value="0.75">75 %</option>
+      <option value="0.55" selected>55 % (chosen)</option>
+    </select>
+  </div>
+  <div class="row"><label for="motion">Motion</label>
+    <select id="motion">
+      <option value="normal">Normal</option>
+      <option value="reduced">Reduced</option>
+    </select>
+  </div>
+  <div class="row"><label for="fps">Frame rate</label>
+    <select id="fps">
+      <option value="60">Every frame</option>
+      <option value="30" selected>30 a second (chosen)</option>
+    </select>
+  </div>
+  <div class="row"><label for="speed">Preview speed</label>
+    <select id="speed">
+      <option value="1">1×</option>
+      <option value="8">8×</option>
+    </select>
+  </div>
+  <div class="readout" id="readout" aria-live="off">
+    <div><span>Time, worst</span><span id="r-time-min">–</span></div>
+    <div><span>Time, median</span><span id="r-time-med">–</span></div>
+    <div><span>Date, worst</span><span id="r-date-min">–</span></div>
+    <div><span>Worst in the last minute</span><span id="r-worst">–</span></div>
+  </div>
+  <p class="hint">Contrast against the shader background, sampled under the text every second (target 4.5:1). Defaults are the choices made on 2026-12-18. H hides this panel.</p>
+</section>
+
+<script>
+'use strict';
+
+/* =====================================================================================
+ * The shader, as a Cogl snippet. In the extension, Shell.GLSLEffect (50) takes these as
+ * add_glsl_snippet(FRAGMENT, declarations, code, true); Clutter.ShaderEffect (51) as
+ * Cogl.Snippet.new(FRAGMENT, declarations, null) with set_replace(code).
+ * Plain GLSL 1.10 / ES 1.00: no arrays, no textures, no version-specific built-ins.
+ * Colours are worked in sRGB values, as CSS blends them, so it matches the prototype.
+ * ===================================================================================== */
+const AURORA_DECLARATIONS = `
+uniform vec2 u_size;        // surface size in pixels
+uniform vec3 u_base;        // palette: ground, glow at the bottom, five blob colours
+uniform vec3 u_glow;
+uniform vec3 u_c0;
+uniform vec3 u_c1;
+uniform vec3 u_c2;
+uniform vec3 u_c3;
+uniform vec3 u_c4;
+uniform vec3 u_b0;          // blobs: centre x, y and radius, in pixels
+uniform vec3 u_b1;
+uniform vec3 u_b2;
+uniform vec3 u_b3;
+uniform vec3 u_b4;
+uniform float u_grain_seed; // changes a few times a second, or stays put
+uniform float u_grain;      // grain strength
+uniform float u_level;      // overall brightness, 1.0 as designed
+
+float ed_hash(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// One blob, composited as the prototype's CSS does it: each blob is screen-blended
+// with the blobs under it inside the field, at 55 % opacity; col and a are the field's
+// colour (not premultiplied) and coverage so far.
+void ed_blob(vec2 p, vec3 b, vec3 c, inout vec3 col, inout float a) {
+  float t = clamp(length(p - b.xy) / b.z, 0.0, 1.0);
+  float s = 0.55 * (1.0 - t);
+  vec3 scr = col + c - col * c;
+  vec3 co = s * (1.0 - a) * c + s * a * scr + (1.0 - s) * a * col;
+  float ao = s + a * (1.0 - s);
+  col = ao > 0.0 ? co / ao : vec3(0.0);
+  a = ao;
+}
+`;
+
+const AURORA_CODE = `
+vec2 uv = cogl_tex_coord_in[0].xy;
+vec2 p = uv * u_size;
+
+// Ground: an elliptical glow rising from below the bottom edge.
+vec2 q = (p - vec2(0.5, 1.15) * u_size) / (vec2(1.2, 0.9) * u_size);
+vec3 col = mix(u_glow, u_base, clamp(length(q) / 0.7, 0.0, 1.0));
+
+// The field of blobs, then laid over the ground.
+vec3 f = vec3(0.0);
+float fa = 0.0;
+ed_blob(p, u_b0, u_c0, f, fa);
+ed_blob(p, u_b1, u_c1, f, fa);
+ed_blob(p, u_b2, u_c2, f, fa);
+ed_blob(p, u_b3, u_c3, f, fa);
+ed_blob(p, u_b4, u_c4, f, fa);
+col = f * fa + col * (1.0 - fa);
+
+// Grain, overlay-blended, so gradients don't band on 8-bit panels.
+float n = ed_hash(floor(p) + u_grain_seed);
+vec3 ov = mix(2.0 * col * n, 1.0 - 2.0 * (1.0 - col) * (1.0 - n), step(0.5, col));
+col = mix(col, ov, u_grain);
+
+// Vignette.
+float v = length((uv - 0.5) * 2.0) / 1.41421;
+col *= 1.0 - 0.55 * clamp((v - 0.45) / 0.55, 0.0, 1.0);
+
+cogl_color_out = vec4(col * u_level, 1.0);
+`;
+
+/* ---------- palettes and blob paths, from the prototype ---------- */
+const PALETTES = [
+  { name: 'Boreal', base: '#02060c', glow: '#06231f', colors: ['#00e0a4', '#1b7cff', '#7a3cff', '#00b3ff', '#2affd5'] },
+  { name: 'Tide',   base: '#020812', glow: '#071a2b', colors: ['#2dd4bf', '#0ea5e9', '#4f5bea', '#22d3ee', '#93c5fd'] },
+  { name: 'Ember',  base: '#0a0405', glow: '#2a0b08', colors: ['#ff4d2e', '#ff9a3c', '#c2185b', '#ff2d6f', '#ffcc66'] },
+  { name: 'Bloom',  base: '#08040e', glow: '#1f0a24', colors: ['#f472b6', '#c084fc', '#fb7185', '#818cf8', '#fda4af'] },
+];
+const THEME_SECONDS = 180;   // cycling: each theme blends into the next over this time, never holding
+const FIX_FADE_SECONDS = 20; // fading to a fixed theme picked in the panel
+// Both doubled with reduced motion.
+const TURN_SECONDS = 240;    // the whole field turns once in this time
+const REDUCED_SPEED = 0.4;   // reduced motion: slower, never still
+
+// Seeded, so the extension can give every monitor the same field (timebase.rng later).
+function mulberry32(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rng = mulberry32((Math.random() * 2 ** 31) | 0);
+const rand = (a, b) => a + rng() * (b - a);
+
+// Each blob loops through three random waypoints (vmax units from the centre).
+const BLOBS = Array.from({ length: 5 }, () => ({
+  wp: Array.from({ length: 3 }, () => ({ x: rand(-38, 38), y: rand(-28, 28), s: rand(0.7, 1.35) })),
+  size: rand(70, 105),
+  dur: rand(40, 90),
+  phase: rand(0, 90),
+}));
+
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);   // close to CSS ease-in-out
+
+function blobAt(b, t) {
+  const u = (((t + b.phase) / b.dur) % 1 + 1) % 1;
+  const k = Math.min(2, Math.floor(u * 3));
+  const f = ease(u * 3 - k);
+  const a = b.wp[k], c = b.wp[(k + 1) % 3];
+  return { x: a.x + (c.x - a.x) * f, y: a.y + (c.y - a.y) * f, s: a.s + (c.s - a.s) * f };
+}
+
+/* ---------- state ---------- */
+const state = {
+  bg: 'gl', palette: 'cycle', tint: 'palette', halo: 'shade',
+  reduced: false, fps: 30, speed: 1, level: 0.55,
+};
+let simTime = 0;            // seconds of motion, scaled by preview speed and reduced motion
+let palTime = 0;            // seconds for palette cycling, scaled by preview speed
+let lastReal = performance.now();
+let cyclePos = 0;            // cycling: place in the loop of themes (2.4 = 40 % of the way from 2 to 3)
+let fixFrom = null, fixTo = 0, fixStart = -1e9;   // fading to a fixed theme
+let cssTheme = -1;
+let currentColors = paletteColors(0);
+
+function paletteColors(i) {
+  const p = PALETTES[i];
+  return { base: hex(p.base), glow: hex(p.glow), c: p.colors.map(hex) };
+}
+function lerpPalette(a, b, t) {
+  return { base: mix(a.base, b.base, t), glow: mix(a.glow, b.glow, t), c: a.c.map((v, i) => mix(v, b.c[i], t)) };
+}
+
+/* ---------- WebGL: runs the Cogl snippet by naming its two built-ins ---------- */
+const canvas = document.getElementById('aurora-gl');
+const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+const VERT = `
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+  v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);   // top-left origin, as Cogl's
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`;
+const FRAG = `
+precision highp float;
+varying vec2 v_uv;
+vec4 cogl_tex_coord_in[1];
+vec4 cogl_color_out;
+${AURORA_DECLARATIONS}
+void main() {
+  cogl_tex_coord_in[0] = vec4(v_uv, 0.0, 1.0);
+${AURORA_CODE}
+  gl_FragColor = cogl_color_out;
+}`;
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(prog, 'a_pos');
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+const U = {};
+for (const n of ['u_size', 'u_base', 'u_glow', 'u_c0', 'u_c1', 'u_c2', 'u_c3', 'u_c4',
+                 'u_b0', 'u_b1', 'u_b2', 'u_b3', 'u_b4', 'u_grain_seed', 'u_grain', 'u_level'])
+  U[n] = gl.getUniformLocation(prog, n);
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  measureClock();
+}
+
+function drawGL() {
+  const W = canvas.width, H = canvas.height;
+  const vmax = Math.max(W, H) / 100;
+  const turn = (simTime / TURN_SECONDS) * Math.PI * 2;
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  gl.uniform2f(U.u_size, W, H);
+  gl.uniform3fv(U.u_base, currentColors.base);
+  gl.uniform3fv(U.u_glow, currentColors.glow);
+  BLOBS.forEach((b, i) => {
+    const at = blobAt(b, simTime);
+    const x = at.x * cos - at.y * sin, y = at.x * sin + at.y * cos;   // the field turning
+    gl.uniform3f(U['u_b' + i], W / 2 + x * vmax, H / 2 + y * vmax, (b.size / 2) * at.s * vmax);
+    gl.uniform3fv(U['u_c' + i], currentColors.c[i]);
+  });
+  // Grain steps six times in 1.2 s, as the prototype's; still with reduced motion.
+  gl.uniform1f(U.u_grain_seed, state.reduced ? 1 : Math.floor(palTime / 0.2) % 97);
+  gl.uniform1f(U.u_grain, 0.08);
+  gl.uniform1f(U.u_level, state.level);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+/* ---------- the prototype's CSS Aurora, fed the same blobs and palette ---------- */
+const cssRoot = document.getElementById('aurora-css');
+const cssField = cssRoot.querySelector('.au-field');
+BLOBS.forEach((b, i) => {
+  const el = document.createElement('div');
+  el.className = 'au-blob';
+  const s = el.style;
+  s.setProperty('--c', `var(--au-c${i + 1})`);
+  b.wp.forEach((w, k) => {
+    s.setProperty(`--x${k}`, w.x.toFixed(1) + 'vmax');
+    s.setProperty(`--y${k}`, w.y.toFixed(1) + 'vmax');
+    s.setProperty(`--s${k}`, w.s.toFixed(2));
+  });
+  s.setProperty('--size', b.size.toFixed(0) + 'vmax');
+  s.animationDuration = b.dur.toFixed(1) + 's';
+  s.animationDelay = (-b.phase).toFixed(1) + 's';
+  cssField.appendChild(el);
+});
+// The CSS version can only fade between whole themes: it follows the nearest one.
+function syncCssPalette(i) {
+  if (i === cssTheme) return;
+  cssTheme = i;
+  const p = PALETTES[i];
+  cssRoot.style.setProperty('--au-base', p.base);
+  cssRoot.style.setProperty('--au-glow', p.glow);
+  p.colors.forEach((c, i) => cssRoot.style.setProperty(`--au-c${i + 1}`, c));
+}
+
+/* ---------- the Clock, from the prototype ---------- */
+const MARGIN = 0.06;
+const clock = document.getElementById('clock');
+const face = clock.querySelector('.clock__face');
+const halo = clock.querySelector('.clock__halo');
+const timeEl = clock.querySelector('.clock__time');
+const groups = { h: clock.querySelector('[data-g="h"]'), m: clock.querySelector('[data-g="m"]') };
+const ampm = clock.querySelector('.clock__ampm');
+const minuteBar = clock.querySelector('.clock__minute i');
+const dateEl = clock.querySelector('.clock__date');
+const twelve = (() => {
+  try {
+    const hc = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
+    return hc === 'h11' || hc === 'h12';
+  } catch (e) { return false; }
+})();
+const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+ampm.hidden = !twelve;
+let lastMinute = -1;
+let wheelHue = Math.floor(Math.random() * 360);
+
+function setGroup(g, text) {
+  const slots = groups[g].children;
+  if (slots.length !== text.length) {
+    groups[g].innerHTML = Array.from(text, (c) => `<span class="clock__slot"><span class="clock__digit">${c}</span></span>`).join('');
+    return;
+  }
+  Array.from(text).forEach((c, i) => {
+    const slot = slots[i];
+    const cur = slot.querySelector('.clock__digit:not(.is-leaving)');
+    if (cur && cur.textContent === c) return;
+    if (cur) { cur.classList.add('is-leaving'); setTimeout(() => cur.remove(), 1500); }
+    const next = document.createElement('span');
+    next.className = 'clock__digit is-entering';
+    next.textContent = c;
+    slot.appendChild(next);
+    void next.offsetWidth;
+    next.classList.remove('is-entering');
+  });
+}
+
+function measureClock() {
+  const w = innerWidth, h = innerHeight;
+  clock.style.setProperty('--ax', Math.max(0, (w * (1 - 2 * MARGIN) - face.offsetWidth) / 2).toFixed(0) + 'px');
+  clock.style.setProperty('--ay', Math.max(0, (h * (1 - 2 * MARGIN) - face.offsetHeight) / 2).toFixed(0) + 'px');
+}
+
+function hueOf(rgb) {
+  const [r, g, b] = rgb, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (!d) return 0;
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+function clockHue() {
+  return state.tint === 'wheel' ? wheelHue : hueOf(currentColors.c[0]);
+}
+
+function tick() {
+  const now = new Date();
+  let h = now.getHours();
+  const m = now.getMinutes();
+  if (twelve) { ampm.textContent = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; setGroup('h', String(h)); }
+  else setGroup('h', String(h).padStart(2, '0'));
+  setGroup('m', String(m).padStart(2, '0'));
+  if (m !== lastMinute) {
+    lastMinute = m;
+    dateEl.textContent = dateFmt.format(now);
+    const into = now.getSeconds() + now.getMilliseconds() / 1000;
+    minuteBar.style.animation = 'none';
+    void minuteBar.offsetWidth;
+    minuteBar.style.animation = '';
+    minuteBar.style.animationDelay = `-${into.toFixed(2)}s`;
+    wheelHue += 7;
+    measureClock();
+  }
+  if (state.tint === 'wheel') clock.style.setProperty('--clock-hue', wheelHue);
+}
+
+/* ---------- contrast readout (WCAG 2 ratio) ---------- */
+const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+function hsl(h, s, l) {
+  s /= 100; l /= 100;
+  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))));
+}
+let sampleDue = 0;
+const worstLog = [];
+
+// What the halo does to the background at a point, so the ratio matches what is seen.
+function underHalo(rgb, px, py, hue) {
+  if (state.halo === 'none') return rgb;
+  const r = halo.getBoundingClientRect();
+  const t = Math.min(1, Math.hypot((px - (r.left + r.width / 2)) / (r.width / 2), (py - (r.top + r.height / 2)) / (r.height / 2)));
+  if (state.halo === 'shade') return rgb.map((v) => v * (1 - 0.45 * (1 - t)));
+  const a = 0.16 * (1 - t), g = hsl(hue, 60, 50);
+  return rgb.map((v, i) => v * (1 - a) + g[i] * a);
+}
+
+function sample(rect, inkAlpha, hue) {
+  const dpr = window.devicePixelRatio || 1;
+  const ink = hsl(hue, 35, 90);
+  const out = [];
+  const px = new Uint8Array(4);
+  for (let iy = 0; iy < 4; iy++) {
+    for (let ix = 0; ix < 9; ix++) {
+      const x = rect.left + rect.width * (ix + 0.5) / 9;
+      const y = rect.top + rect.height * (iy + 0.5) / 4;
+      gl.readPixels(Math.round(x * dpr), Math.round(canvas.height - y * dpr), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const bg = underHalo([px[0] / 255, px[1] / 255, px[2] / 255], x, y, hue);
+      const seen = ink.map((v, i) => bg[i] + (v - bg[i]) * inkAlpha);   // text drawn at its opacity
+      out.push(ratio(seen, bg));
+    }
+  }
+  return out.sort((a, b) => a - b);
+}
+
+function updateReadout() {
+  const ids = ['r-time-min', 'r-time-med', 'r-date-min', 'r-worst'];
+  if (state.bg !== 'gl') { ids.forEach((id) => { document.getElementById(id).textContent = 'n/a'; }); return; }
+  const hue = clockHue();
+  const t = sample(timeEl.getBoundingClientRect(), 1, hue);
+  const d = sample(dateEl.getBoundingClientRect(), 0.9, hue);
+  const now = performance.now();
+  worstLog.push({ at: now, v: Math.min(t[0], d[0]) });
+  while (worstLog.length && now - worstLog[0].at > 60000) worstLog.shift();
+  const show = (id, v) => {
+    const el = document.getElementById(id);
+    el.textContent = v.toFixed(1) + ':1';
+    el.className = v >= 4.5 ? 'ok' : 'low';
+  };
+  show('r-time-min', t[0]);
+  show('r-time-med', t[Math.floor(t.length / 2)]);
+  show('r-date-min', d[0]);
+  show('r-worst', Math.min(...worstLog.map((e) => e.v)));
+}
+
+/* ---------- loop ---------- */
+let lastDraw = 0;
+function frame(nowMs) {
+  // Capped at a second so a page woken from the background doesn't jump far ahead, but
+  // a slow frame rate still keeps real time.
+  const dt = Math.min(1, (nowMs - lastReal) / 1000);
+  lastReal = nowMs;
+  simTime += dt * state.speed * (state.reduced ? REDUCED_SPEED : 1);
+  palTime += dt * state.speed;
+
+  const slow = state.reduced ? 2 : 1;
+  if (state.palette === 'cycle') {
+    cyclePos = (cyclePos + dt * state.speed / (THEME_SECONDS * slow)) % PALETTES.length;
+    const i = Math.floor(cyclePos);
+    currentColors = lerpPalette(paletteColors(i), paletteColors((i + 1) % PALETTES.length), cyclePos - i);
+    syncCssPalette(Math.round(cyclePos) % PALETTES.length);
+  } else {
+    const f = Math.min(1, (palTime - fixStart) / (FIX_FADE_SECONDS * slow));
+    currentColors = lerpPalette(fixFrom, paletteColors(fixTo), f);
+  }
+  if (state.tint === 'palette') clock.style.setProperty('--clock-hue', hueOf(currentColors.c[0]).toFixed(1));
+
+  if (state.bg === 'gl' && nowMs - lastDraw >= 1000 / state.fps - 2) {
+    lastDraw = nowMs;
+    drawGL();
+    if (nowMs >= sampleDue) { sampleDue = nowMs + 1000; updateReadout(); }   // read right after drawing
+  } else if (state.bg !== 'gl' && nowMs >= sampleDue) {
+    sampleDue = nowMs + 1000; updateReadout();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+function setAnimRate() {
+  // Preview speed for the CSS-driven parts (clock drift, prototype Aurora).
+  for (const a of document.getAnimations()) {
+    const name = a.animationName || '';
+    if (['clock-x', 'clock-y', 'au-turn', 'au-wander'].includes(name))
+      a.playbackRate = state.speed * (state.reduced && name.startsWith('au-') ? REDUCED_SPEED : 1);
+  }
+}
+const on = (id, fn) => document.getElementById(id).addEventListener('change', (e) => { fn(e.target.value); setAnimRate(); });
+on('bg', (v) => { state.bg = v; canvas.hidden = v !== 'gl'; cssRoot.hidden = v !== 'css'; });
+on('palette', (v) => {
+  state.palette = v;
+  if (v === 'cycle') {
+    cyclePos = fixTo;   // carry on from the fixed theme, without a jump
+  } else {
+    fixFrom = currentColors; fixTo = Number(v); fixStart = palTime;
+    syncCssPalette(fixTo);
+  }
+});
+on('tint', (v) => { state.tint = v; tick(); });
+on('halo', (v) => { state.halo = v; document.body.classList.remove('halo-glow', 'halo-shade', 'halo-none'); document.body.classList.add('halo-' + v); });
+on('motion', (v) => { state.reduced = v === 'reduced'; document.body.classList.toggle('reduced', state.reduced); });
+on('fps', (v) => { state.fps = Number(v); });
+on('level', (v) => { state.level = Number(v); cssRoot.style.filter = `brightness(${v})`; });
+on('speed', (v) => { state.speed = Number(v); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'h' || e.key === 'H') document.getElementById('panel').hidden ^= true;
+});
+
+window.addEventListener('resize', resize);
+cyclePos = Math.floor(rng() * PALETTES.length);
+fixTo = cyclePos; fixFrom = paletteColors(fixTo);
+currentColors = paletteColors(fixTo);
+syncCssPalette(fixTo);
+cssRoot.style.filter = `brightness(${state.level})`;
+tick();
+resize();
+setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (Date.now() % 1000) + 5);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

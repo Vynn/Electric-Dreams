@@ -53,6 +53,24 @@ journalctl --user -f -o cat /usr/bin/gnome-shell
 | 12 | Plug in or unplug a monitor while it shows | real | The field covers the new layout |
 | 13 | Change `idle-delay` while enabled | real | The new delay applies from the next idle period |
 
+## Milestone 3 (0.3.0)
+
+The Clock over Aurora replaces the plain field, so milestone 2's tests 1 to 5 and 9 to
+12 are run again with it. Then these:
+
+| # | Test | Where | Expected |
+| --- | --- | --- | --- |
+| 14 | Look at every monitor while it shows | both | The Aurora fills each monitor, dim, with soft colour moving slowly; the Clock in the middle area with a dark shade behind it; no hard edges, flicker or banding |
+| 15 | Watch over a minute change | both | Changed digits slide up and fade; the hairline under the time fills over the minute and starts again; the date is right |
+| 16 | Watch for 5 minutes | both | The clock drifts slowly and stays inside the monitor; digits stay sharp while moving (no shimmer) |
+| 17 | Watch the colours for 12 minutes | real | The Aurora blends through four themes without a jump; the clock's tint follows the colours |
+| 18 | `gsettings set org.gnome.desktop.interface clock-format 12h` while it shows, then back to `24h` | real | The hours switch between 12- and 24-hour, with AM/PM on the 12-hour clock |
+| 19 | `gsettings set org.gnome.desktop.a11y.interface reduced-motion reduce`, then wait for the saver; set it back to `no-preference` afterwards | real | Everything moves more slowly and digits fade without sliding; nothing stands still |
+| 20 | Turn animations off (Settings → Accessibility, or `gsettings set org.gnome.desktop.interface enable-animations false`), then wait for the saver; turn them back on afterwards | real | The same as 19: slower, still moving |
+| 21 | Read the time and the date across the room, over the brightest colours | real | Both stay readable |
+| 22 | Watch CPU and GPU use while it shows (`top`, or a GPU monitor) | real | Moderate and steady; the fan doesn't ramp up on a laptop. Note the figures |
+| 23 | `journalctl` while it shows and after closing | both | No Electric Dreams lines, no `Shader compilation failed` |
+
 ## Results
 
 | Date | GNOME | Where | Tests | Result |
@@ -67,3 +85,4 @@ journalctl --user -f -o cat /usr/bin/gnome-shell
 | 2026-12-17 | 50.1 | real | 11 | Pass: locking while it showed (`loginctl lock-session`) tore it down and released its inhibitor; after unlocking it was ACTIVE again and returned 3 minutes after the last input. No Electric Dreams lines in the Shell log |
 | 2026-12-17 | 50.1 | real | 12 | Pass: power-cycling the AV receiver on a mirrored output while it showed; that display lost signal and came back, and the field stayed edge to edge on every section throughout. Whether Shell saw a layout change isn't certain; a Tiling Shell work-area message at the same moment suggests it did |
 | 2026-12-17 | 50.1 | real | 13 | Pass: `idle-delay` changed from 180 to 60 while it showed; after a click closed it, it came back 59 s later. Set back to 180 afterwards |
+| 2026-12-18 | 50.1 | nested and real | milestone 3: 1, 14, and closing on input | Pass (owner): installed and enabled, it showed the Clock over the Aurora after the idle delay, looked as designed, and closed on input. Which input, and tests 15 to 23 one by one, weren't noted. Not run: 9 to 12 and 18 to 20 |

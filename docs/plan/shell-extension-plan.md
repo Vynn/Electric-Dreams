@@ -1,7 +1,8 @@
 # Plan: Electric Dreams as a GNOME Shell extension
 
-Status: approved. Milestone 2 (the skeleton) is done; see ROADMAP.md for what is
-released.
+Status: approved. Milestone 2 (the skeleton) is released; milestone 3 (the Clock over
+an Aurora background) is built and works on GNOME 50.1. See ROADMAP.md. Revised 2026-12-18: a saver is
+now layers (a background, a face over it), and the milestones after 3 were reordered.
 Targets: GNOME Shell 50 and 51 (Ubuntu 26.04 ships 50).
 Background: [../research/gnome-shell-extension.md](../research/gnome-shell-extension.md).
 
@@ -10,13 +11,16 @@ Background: [../research/gnome-shell-extension.md](../research/gnome-shell-exten
 In:
 - Starts after a set idle time, covers every monitor, and ends on any key, click or
   real pointer movement.
-- Cycles modules with cross-fades, as the browser prototype does.
+- Shows a face (the Clock) over a background (Aurora) on every monitor. Each layer
+  cycles its own list of modules with cross-fades, as the browser prototype does.
+  More backgrounds come later (rain on a window, other simple effects), rotating or
+  one chosen.
 - Hands over to GNOME: after a set time running, it lets GNOME blank the screen, and
   locks first if GNOME's lock setting is on.
 - Does not start while an app has asked to keep the screen awake (video, presentations).
-- Preferences window: idle delay, cycle interval, which modules and in what order,
-  span mode, run time before blanking, and a "Preview now" button.
-- Three ported modules: Clock, Aurora, Orbits.
+- Preferences window: idle delay, run time before blanking, backgrounds and faces,
+  span mode, and a "Preview now" button.
+- Ported from the prototype: Clock (a face), Aurora (a background), Orbits.
 
 Out of version 1:
 - Drawing over the lock screen (needs private Shell API).
@@ -31,10 +35,10 @@ idle for N minutes (Meta.IdleMonitor watch)
   -> build one actor per monitor, add them above everything in Shell's UI
   -> Main.pushModal() to take keyboard and pointer (it can't report failure in 50 or 51)
   -> take our own idle inhibitor so GNOME doesn't blank under us
-  -> player starts the first module on every monitor
+  -> the scene starts a background and a face on every monitor
 any input (user-active watch, or an event on the modal actor)
   -> fade out, popModal, release inhibitor, destroy actors
-run time M reached (milestone 7; milestone 2 runs until input)
+run time M reached (milestone 4; until then it runs until input)
   -> if lock is enabled: Main.screenShield.lock(true)
   -> release our inhibitor so GNOME blanks as usual, then tear down
 ```
@@ -49,7 +53,7 @@ Rule: write against APIs present in both. Where they differ, keep the difference
 
 | Area | GNOME 50 | GNOME 51 | Plan |
 | --- | --- | --- | --- |
-| Shaders | `Shell.GLSLEffect` | `Clutter.ShaderEffect` + `Cogl.Snippet` (`GLSLEffect` removed) | `compat.createShaderEffect(source, uniforms)` returns the right subclass. Shader source in `.glsl` files is shared |
+| Shaders | `Shell.GLSLEffect` | `Clutter.ShaderEffect` + `Cogl.Snippet` (`GLSLEffect` removed) | `compat.createShaderEffect(name, declarations, code)` returns the right subclass, chosen by whether `Shell.GLSLEffect` exists (milestone 3; research in [the research notes](../research/gnome-shell-extension.md#shaders-on-gnome-50-and-51)). The GLSL is shared, kept as JavaScript strings |
 | Input on actors | event signals | event signals deprecated, event controllers preferred | Dismiss through the idle monitor's user-active watch first; any actor event handling goes through `compat` |
 | Box orientation | `orientation` or `vertical` | `vertical` removed | Use `orientation` only |
 | `disable()` | may be async | async throws | Keep `enable()` and `disable()` synchronous |
@@ -71,19 +75,28 @@ Electric-Dreams/                  (repo root)
 │   ├── schemas/
 │   │   └── org.gnome.shell.extensions.electric-dreams.gschema.xml
 │   ├── lib/
-│   │   ├── compat.js             50/51 differences only
-│   │   ├── registry.js           port of core.js register/get/list
-│   │   ├── context.js            per-module ctx with automatic cleanup
-│   │   ├── player.js             show/next/prev, cycling, cross-fade
+│   │   ├── compat.js             50/51 differences only (shaders)
+│   │   ├── registry.js           the modules, each a background or a face
+│   │   ├── context.js, context/  per-module ctx with automatic cleanup; one helper
+│   │   │                         per file (timers, signals, time, theme, ease, frame)
+│   │   ├── track.js              one layer: show/next, cycling, cross-fade, hot-plug
+│   │   ├── scene.js              the layers stacked on every monitor, shared theme
+│   │   ├── theme.js              values one layer shares with another (accent colour)
+│   │   ├── timebase.js           shared seed and start time, virtual canvas maths
+│   │   ├── host.js               what the core needs from Shell (timers, actors, eases)
+│   │   ├── motion.js             reduced motion from GNOME's settings
 │   │   ├── idle.js               idle and user-active watches, inhibitor check
 │   │   ├── inhibitor.js          our own session inhibitor while showing
 │   │   ├── overlay.js            per-monitor actors, modal grab, hot-plug
-│   │   └── timebase.js           shared seed and start time, virtual canvas maths
+│   │   └── saver.js              idle -> show -> close
 │   └── modules/
-│       ├── clock/module.js
-│       ├── aurora/module.js, aurora.glsl
-│       └── orbits/module.js
-├── tests/                        plain gjs tests, no Shell needed
+│       ├── index.js              every module, and what the scene shows
+│       ├── clock/module.js, logic.js
+│       ├── aurora/module.js, shader.js, palettes.js, field.js
+│       └── orbits/module.js      (milestone 6)
+├── tests/unit/                   plain gjs tests, no Shell needed
+├── tests/shell/                  headless Shell smoke test (CI)
+├── design/                       design studies (HTML)
 ├── tools/                        build and install scripts (zip, compile schemas)
 ├── prototype/                    the browser prototype, kept as a reference
 ├── docs/
@@ -95,34 +108,50 @@ Electric-Dreams/                  (repo root)
 
 ## 5. Module contract
 
-Ported from the prototype, with two additions.
+Ported from the prototype, with three changes: a kind, display modes, and a context
+built for Shell.
 
 ```js
 export default {
   id: 'aurora',
+  kind: 'background',                 // or 'face', drawn over a background
   name: 'Aurora',
   blurb: '...',
-  modes: ['span', 'per-monitor'],     // new: display modes it supports
-  start(ctx, surface) { ... },        // surface: { actor, width, height, monitor, canvas }
-  stop() { ... },                     // optional; ctx cleans up timers, signals, effects
+  modes: ['per-monitor'],             // and later 'span'
+  start(ctx, surface) { ... },        // surface: {actor, width, height, monitor, canvas}
+  stop(ctx, surface) { ... },         // optional; ctx cleans up timers, signals, frames
 };
 ```
 
-`ctx` gives: `after`, `every` (GLib timeouts), `frame` (a Clutter.Timeline tied to that
-monitor), `on` (signal connect with automatic disconnect), `ease`, `shader` (through
-compat), `time()` (seconds from the shared start), `random()` (from the shared seed),
-`reducedMotion`. Everything a module makes through `ctx` is removed in `disable()`,
-which is what review requires.
+`ctx` gives: `after`, `every` (GLib timeouts), `on` (signal connect with automatic
+disconnect), `onStop`, `time()` (seconds from the shared start), `random()` (the same
+sequence for the module on every monitor), `motion` (`{reduced, speed}`), `theme`
+(values shared between layers, such as the background's accent colour), `ease` (always
+animates, callbacks dropped after stop), and `frame` (per-frame callbacks on that
+monitor, with an optional cap). Each lives in its own file in `lib/context/`; shaders
+come through `compat.js`. Everything a module makes through `ctx` is removed when it
+stops, and its actors live under its own layer, which is destroyed with it. That is
+what review requires of `disable()`.
 
-`canvas` is the virtual canvas: the bounding box of all monitors, plus this monitor's
-offset in it. A spanning module draws its slice; a per-monitor module ignores it.
+`canvas` is this monitor's place in the virtual canvas, the box around all monitors. A
+spanning module draws its slice; a per-monitor module ignores it.
+
+The core (registry, context, track, scene, timebase, theme) and each module's
+arithmetic import nothing from Shell, so the unit tests run them under plain `gjs`.
 
 ## 6. Module ports
 
-- **Clock:** St.Label digits in clipped boxes, eased on `translation-y`; drift by easing
-  the group. Per monitor only.
-- **Aurora:** one fragment shader with uniforms for time, palette and canvas offset.
-  Spans cleanly.
+- **Clock (a face):** St.Label digits in clipped fixed-width slots, eased on
+  `translation-y`; a hairline eased on `scale-x` over each minute; the group drifts on
+  a Lissajous path, moved each frame. Per monitor only. Over a background it has a dark
+  radial shade behind it and takes its tint from the background's accent colour, and
+  the date is at 90 % opacity (design study, 2026-12-18).
+- **Aurora (a background):** one fragment shader drawing the ground, five soft blobs
+  blended as the prototype's CSS does, grain and a vignette. JavaScript works out the
+  colours and where the blobs are each frame and passes them in as uniforms. Colours
+  blend slowly through four themes (3 minutes each, never holding), or one stays fixed
+  (a setting in milestone 7). 55 % brightness, redrawn 30 times a second (design study,
+  2026-12-18). Spans cleanly later: the field is laid out in canvas coordinates.
 - **Orbits:** ring groups rotated by eases or a frame callback, dots as small St.Widgets
   with a background colour, tilt through `rotation-angle-x`. Per monitor first; spanning
   later if it looks right.
@@ -130,18 +159,24 @@ offset in it. A spanning module draws its slice; a per-monitor module ignores it
 ## 7. Burn-in and reduced motion
 
 Same rules as the prototype: modules cycle, static parts drift, no fixed bright pixels.
-Reduced motion follows GNOME's setting: slower movement and longer fades, not zero.
+Reduced motion (decided 2026-12-18): GNOME's reduced-motion setting, or animations
+turned off, both count. Movement runs at 0.4 of its speed and fades take twice as long;
+nothing stops. The saver's own eases pass `animationRequired`, because Shell's
+`ease()` otherwise finishes at once with animations off.
 
 ## 8. Testing
 
-- **Unit tests:** registry, context, player and timebase run under plain `gjs` with
-  stub actors. GJS comes with GNOME, so nothing extra to install.
+- **Unit tests:** registry, context, track, scene, timebase and the modules'
+  arithmetic run under plain `gjs` with a fake host and a hand-moved clock. GJS comes
+  with GNOME, so nothing extra to install.
+- **Lint:** ESLint with GNOME's own configuration, and `tools/check-rules.sh` for the
+  project's rules.
 - **On your machine (GNOME 50):** a nested devkit session
   (`dbus-run-session gnome-shell --devkit --wayland`, or `tools/nested.sh`) needs the
   `mutter-dev-bin` package. Without
   it, testing means installing the extension and logging out and in.
 - **GNOME 51:** needs a machine or VM running 51 (for example Ubuntu 26.10). Until then
-  the 51 path in `compat.js` is untested, and the README says so.
+  the 51 path in `compat.js` is only tested headless in CI, and the README says so.
 - **First manual test:** confirm the idle watch stays quiet while a video plays.
 
 ## 9. Decisions (made)
@@ -151,6 +186,12 @@ Reduced motion follows GNOME's setting: slower movement and longer fades, not ze
 2. **UUID:** `electric-dreams@vynn.github.io`. Public and permanent.
 3. **Testing:** in a nested devkit session on the local machine; `mutter-dev-bin` is
    installed by the owner.
+4. **Layers and the first saver (2026-12-18):** the Clock over an Aurora background, as
+   designed, with no settings yet. Backgrounds and faces are separate layers.
+5. **Reduced motion (2026-12-18):** see section 7.
+6. **Shaders (2026-12-18):** GNOME Shell's own split between 50 and 51 (option S1 of
+   three; see the research notes).
+7. **Lint (2026-12-18):** ESLint with GNOME's configuration and an own rules check.
 
 ## 10. Milestones
 
@@ -161,11 +202,15 @@ older notes give each one number lower.)
 2. Skeleton: enable/disable, idle trigger, per-monitor overlay with a plain colour,
    dismiss, inhibitor, tear-down. Runs until input, with no time limit, for testing.
    Proves the session side.
-3. Core port: registry, context, player, timebase, with unit tests.
-4. Clock module.
-5. `compat.js` shader path and the Aurora module.
+3. Clock over Aurora: the core port (registry, context, track, scene, timebase) with
+   unit tests, the `compat.js` shader path, the Aurora background and the Clock face.
+4. Hand-over after the run time (30 minutes until preferences): lock first if GNOME's
+   setting says so, then let GNOME blank.
+5. More backgrounds (rain on a window, other simple effects) and rotating between them.
 6. Orbits module.
-7. Preferences window and Preview now, and the hand-over after the run time (default
-   30 minutes).
+7. Preferences window and Preview now.
 8. Spanning across monitors.
 9. Packaging and a check against the extensions.gnome.org review rules.
+
+Reordered on 2026-12-18: the Clock moved into 3 with its background, and the hand-over
+moved up from 7 to 4 so the saver can run unattended sooner.
