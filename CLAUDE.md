@@ -8,7 +8,8 @@ differ.
 
 - A screensaver as a pure GNOME Shell extension, for GNOME Shell 50 and 51.
 - Extension ID (UUID): `electric-dreams@vynn.github.io`. Public and permanent.
-- Public repository: https://github.com/Vynn/Electric-Dreams. The owner pushes.
+- Public repository: https://github.com/Vynn/Electric-Dreams. Pushes, merges and tags
+  happen only on the owner's explicit sign-off.
 - Plans: `docs/plan/shell-extension-plan.md` and `docs/plan/ci-plan.md`. Research and
   sources: `docs/research/gnome-shell-extension.md`.
 - `prototype/` is the browser prototype, kept as a reference. No new work goes into it.

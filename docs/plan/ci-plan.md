@@ -2,7 +2,8 @@
 
 Status: approved. The milestone 2 trial (`.github/workflows/ci.yml`: schema, pack,
 shell-50, shell-51) passes on GitHub since 2026-12-17. See "Trial notes" at the end.
-Repo: public, on GitHub. The maintainer creates the repo, pushes, merges and tags.
+Repo: public, on GitHub, created by the maintainer. Pushes, merges and tags happen only
+on the maintainer's sign-off.
 
 ## 1. Checks on every push and pull request
 

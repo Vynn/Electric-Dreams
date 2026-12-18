@@ -59,7 +59,8 @@ it. CI runs it on every push. To release x.y.z:
 3. Update the README's status line and "Current version".
 4. Run `tools/check-version.sh` and the other checks, and commit as "x.y.z: title",
    with a title in the theme from `CLAUDE.md`.
-5. The owner pushes, waits for CI to pass, and tags that commit `vx.y.z`.
+5. On the owner's sign-off: push, wait for CI to pass, and tag that commit `vx.y.z`
+   (annotated, with the commit's subject as its message).
 
 `version`, a whole number, stays out of `metadata.json`: extensions.gnome.org sets it.
 
