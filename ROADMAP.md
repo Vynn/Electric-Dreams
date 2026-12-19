@@ -7,7 +7,8 @@ milestone 9 at 0.9.0. 1.0.0 is the first release on extensions.gnome.org. Builds
 milestones are patch versions. Until 2026-12-17 the milestones were counted from the
 skeleton, so older commits and notes give each milestone one number lower. On
 2026-12-18 spanning moved from milestone 8 to 4, and the hand-over, backgrounds, Orbits
-and preferences each moved one later.
+and preferences each moved one later. The same day, rain on a window moved from the
+backgrounds milestone into 4.
 
 ## Milestone 1: Browser prototype, 0.1.0 (released 2026-12-16)
 
@@ -62,10 +63,12 @@ motion; not yet seen on a GNOME 51 desktop.
 - [x] CI: shaders compile on 50 and 51. Whether they draw correctly with software
       rendering is the open question from the CI plan; until then, checked by hand
 
-## Milestone 4: Spanning, 0.4.0 (not released)
+## Milestone 4: Spanning and Rain, 0.4.0 (not released)
 
-All monitors show one picture by default, instead of a copy on each. Decided on
-2026-12-18, with the details settled the same day in a design study.
+All monitors show one picture by default, instead of a copy on each, and a second
+background joins the Aurora: rain on a window. Spanning was decided on 2026-12-18, with
+the details settled the same day in a design study; rain joined the milestone the same
+day. Spanning is built first, so the Rain spans from the start.
 
 - [x] Design study: the span over several monitor layouts, including mixed sizes
 - [ ] Span by default: one Aurora field across all monitors, one Clock drifting across
@@ -73,8 +76,15 @@ All monitors show one picture by default, instead of a copy on each. Decided on
 - [ ] The Clock stays inside the largest area the monitors fully cover, so it never
       drifts where no monitor shows it
 - [ ] After a monitor is added or removed, the picture re-forms and fades back in
+- [ ] Design study: rain on a window
+- [ ] Rain background: drops running down glass, across all monitors like the Aurora,
+      with an accent colour for the Clock's tint
+- [ ] The background alternates each time the saver starts: the Aurora, then the Rain.
+      Choosing one waits for preferences (milestone 8), rotating during a run for
+      milestone 6
 - [ ] CI: a second monitor of a different size, added and removed while the saver
       shows (if Ubuntu ships Mutter's test library)
+- [ ] CI: the smoke test accepts either background
 
 ## Milestone 5: Hand-over, 0.5.0 (not released)
 
@@ -83,8 +93,8 @@ All monitors show one picture by default, instead of a copy on each. Decided on
 
 ## Milestone 6: Backgrounds, 0.6.0 (not released)
 
-- [ ] More backgrounds: rain on a window, or other simple effects
-- [ ] Rotating between backgrounds
+- [ ] More backgrounds: other simple effects
+- [ ] Rotating between backgrounds during a run
 
 ## Milestone 7: Orbits module, 0.7.0 (not released)
 

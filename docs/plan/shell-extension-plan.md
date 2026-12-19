@@ -14,8 +14,8 @@ In:
 - Shows a face (the Clock) over a background (Aurora), as one picture across all
   monitors by default, or a copy on each monitor. Each layer
   cycles its own list of modules with cross-fades, as the browser prototype does.
-  More backgrounds come later (rain on a window, other simple effects), rotating or
-  one chosen.
+  The second background, rain on a window, comes in milestone 4; more come later
+  (other simple effects), rotating or one chosen.
 - Hands over to GNOME: after a set time running, it lets GNOME blank the screen, and
   locks first if GNOME's lock setting is on.
 - Does not start while an app has asked to keep the screen awake (video, presentations).
@@ -157,6 +157,9 @@ arithmetic import nothing from Shell, so the unit tests run them under plain `gj
   (a setting in milestone 8). 55 % brightness, redrawn 30 times a second (design study,
   2026-12-18). Spans from milestone 4: each monitor draws its part of one field laid
   out on the canvas (decision 8).
+- **Rain (a background):** rain on a window, new in milestone 4: drops running down
+  glass, across all monitors like the Aurora, with an accent colour for the Clock's
+  tint. Its look is settled in a design study before it's built (decision 9).
 - **Orbits:** ring groups rotated by eases or a frame callback, dots as small St.Widgets
   with a background colour, tilt through `rotation-angle-x`. Per monitor first; spanning
   later if it looks right.
@@ -210,6 +213,12 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
    wider area takes longer to cross; and it starts on the primary monitor. Where the
    largest covered area is taller than wide (a laptop under an ultrawide, say), the
    Clock drifts up and down through it; that rule stays as it is.
+9. **Rain in milestone 4 (2026-12-18):** the second background, rain on a window,
+   joins milestone 4 with spanning, and is released with it in 0.4.0. Spanning is built
+   first, so the Rain spans from the start. Until preferences, the background
+   alternates each time the saver starts: the Aurora, then the Rain. Which one is next
+   is kept in memory only, so it starts again from the Aurora when the extension is
+   enabled or Shell restarts. Rotating during a run stays in milestone 6.
 
 ## 10. Milestones
 
@@ -222,10 +231,11 @@ older notes give each one number lower.)
    Proves the session side.
 3. Clock over Aurora: the core port (registry, context, track, scene, timebase) with
    unit tests, the `compat.js` shader path, the Aurora background and the Clock face.
-4. Spanning: one picture across all monitors, by default (decision 8).
+4. Spanning and Rain: one picture across all monitors, by default (decision 8), and
+   rain on a window as the second background (decision 9).
 5. Hand-over after the run time (30 minutes until preferences): lock first if GNOME's
    setting says so, then let GNOME blank.
-6. More backgrounds (rain on a window, other simple effects) and rotating between them.
+6. More backgrounds (other simple effects) and rotating between them during a run.
 7. Orbits module.
 8. Preferences window and Preview now.
 9. Packaging and a check against the extensions.gnome.org review rules.
@@ -233,4 +243,4 @@ older notes give each one number lower.)
 Reordered on 2026-12-18: the Clock moved into 3 with its background, and the hand-over
 moved up from 7 to 4 so the saver can run unattended sooner. Later the same day,
 spanning moved up from 8 to 4, ahead of the hand-over, as the default for every
-monitor layout.
+monitor layout, and rain on a window moved from 6 into 4.
