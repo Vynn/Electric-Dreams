@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-Milestone 4, in progress: one picture across all monitors. Built 2026-12-18 and
-unit-tested; tried in a nested session with three monitors (2026-12-19), not yet on a
-desktop or in CI.
+Milestone 4, in progress: one picture across all monitors. Built 2026-12-18. Works in a
+nested session with three monitors and on a desktop with two, and passes CI with a
+second monitor added and removed (2026-12-19).
 
 ### Added
 

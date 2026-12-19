@@ -16,8 +16,9 @@ tests (disabling while it shows, locking, hot-plug, the clock format, reduced mo
 haven't been run.
 
 The code on `main` is ahead of that release: one picture across all monitors, with the
-Clock drifting over the seams (milestone 4). It's built, unit-tested and tried in a
-nested session with three monitors, but hasn't been tried on a desktop or in CI yet.
+Clock drifting over the seams (milestone 4). It works in a nested session and on a
+desktop with two monitors, and passes the automated test with a second monitor added
+and removed. While things move, a very slight stutter shows along the seam.
 
 ## Supported GNOME versions
 

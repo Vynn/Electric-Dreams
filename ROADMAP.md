@@ -69,23 +69,25 @@ All monitors show one picture by default, instead of a copy on each, and a secon
 background joins the Aurora: rain on a window. Spanning was decided on 2026-12-18, with
 the details settled the same day in a design study; rain joined the milestone the same
 day. Spanning is built first, so the Rain spans from the start. Spanning was built and
-unit-tested on 2026-12-18, and looks right in a nested session with three monitors
-(2026-12-19); it hasn't been tried on a desktop or in CI yet.
+unit-tested on 2026-12-18. On 2026-12-19 it looked right in a nested session with three
+monitors and on a desktop with two, apart from a very slight stutter along the seam
+while things move, and passed CI with a second monitor added and removed.
 
 - [x] Design study: the span over several monitor layouts, including mixed sizes
-- [ ] Span by default: one Aurora field across all monitors, one Clock drifting across
+- [x] Span by default: one Aurora field across all monitors, one Clock drifting across
       them and over the seams. Per monitor stays as a mode, to choose in preferences
 - [ ] The Clock stays inside the largest area the monitors fully cover, so it never
       drifts where no monitor shows it
 - [ ] After a monitor is added or removed, the picture re-forms and fades back in
+      (passes in CI; not yet seen by eye)
 - [ ] Design study: rain on a window
 - [ ] Rain background: drops running down glass, across all monitors like the Aurora,
       with an accent colour for the Clock's tint
 - [ ] The background alternates each time the saver starts: the Aurora, then the Rain.
       Choosing one waits for preferences (milestone 8), rotating during a run for
       milestone 6
-- [ ] CI: a second monitor of a different size, added and removed while the saver
-      shows (if Ubuntu ships Mutter's test library)
+- [x] CI: a second monitor of a different size, added and removed while the saver
+      shows, on GNOME 50.1 and 51.0
 - [ ] CI: the smoke test accepts either background
 
 ## Milestone 5: Hand-over, 0.5.0 (not released)
