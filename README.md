@@ -65,7 +65,8 @@ To remove it: `tools/uninstall-dev.sh`.
 | [Changelog](CHANGELOG.md) | What changed in each version |
 | [Development](docs/development.md) | Layout, building, testing, logs, compatibility rule |
 | [Manual tests](docs/manual-tests.md) | What only a real GNOME session can show |
-| [Design study](design/clock-over-aurora.html) | The Clock over the Aurora, open in a browser |
+| [Design study: Clock over Aurora](design/clock-over-aurora.html) | The Clock over the Aurora, open in a browser |
+| [Design study: Spanning](design/spanning.html) | One picture across several monitors (milestone 4, decided 2026-12-18), open in a browser |
 
 ## Browser prototype
 

@@ -4,7 +4,7 @@
 // and a face on every monitor), closes it on any input.
 //
 // For now it runs until input, on purpose, for testing. The hand-over to GNOME's own
-// blanking and lock (after a set run time) is planned for 0.4.0; see ROADMAP.md.
+// blanking and lock (after a set run time) is planned for 0.5.0; see ROADMAP.md.
 
 import {IdleWatcher} from './idle.js';
 import {Inhibitor} from './inhibitor.js';

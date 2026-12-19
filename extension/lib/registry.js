@@ -9,7 +9,7 @@
 //   name     shown to people (in preferences, later)
 //   blurb    optional, one line
 //   modes    optional: the display modes it supports, 'per-monitor' (the default) and
-//            'span' (one picture across all monitors, milestone 8)
+//            'span' (one picture across all monitors, milestone 4)
 //   start(ctx, surface)  draws it on one monitor (see track.js for the surface)
 //   stop(ctx, surface)   optional; whatever it made through ctx goes anyway
 

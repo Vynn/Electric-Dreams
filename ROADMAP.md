@@ -5,7 +5,9 @@ The milestones from the [extension plan](docs/plan/shell-extension-plan.md).
 Milestone N is version 0.N.0: milestone 1 is the browser prototype (0.1.0), through
 milestone 9 at 0.9.0. 1.0.0 is the first release on extensions.gnome.org. Builds between
 milestones are patch versions. Until 2026-12-17 the milestones were counted from the
-skeleton, so older commits and notes give each milestone one number lower.
+skeleton, so older commits and notes give each milestone one number lower. On
+2026-12-18 spanning moved from milestone 8 to 4, and the hand-over, backgrounds, Orbits
+and preferences each moved one later.
 
 ## Milestone 1: Browser prototype, 0.1.0 (released 2026-12-16)
 
@@ -30,7 +32,7 @@ tried on a GNOME 51 desktop.
 - [x] Dismiss on any key, click or pointer movement
 - [x] Mouse pointer hidden while the saver shows, back at once on input
 - [x] Own idle inhibitor while showing, released on dismiss
-- [x] Runs until input, with no time limit (for testing; the hand-over comes in milestone 4)
+- [x] Runs until input, with no time limit (for testing; the hand-over comes in milestone 5)
 - [x] Clean tear-down: everything made in `enable()` is gone after `disable()`
 - [x] CI trial: schema, pack and headless Shell smoke tests on GNOME 50 and 51, run on
       GitHub, with the [CI plan](docs/plan/ci-plan.md)'s open questions settled. One
@@ -58,29 +60,40 @@ format, reduced motion) aren't tested yet, and it hasn't run in CI.
 - [ ] CI: shaders compile on 50 and 51. Whether they draw correctly with software
       rendering is the open question from the CI plan; until then, checked by hand
 
-## Milestone 4: Hand-over, 0.4.0 (not released)
+## Milestone 4: Spanning, 0.4.0 (not released)
+
+All monitors show one picture by default, instead of a copy on each. Decided on
+2026-12-18, with the details settled the same day in a design study.
+
+- [x] Design study: the span over several monitor layouts, including mixed sizes
+- [ ] Span by default: one Aurora field across all monitors, one Clock drifting across
+      them and over the seams. Per monitor stays as a mode, to choose in preferences
+- [ ] The Clock stays inside the largest area the monitors fully cover, so it never
+      drifts where no monitor shows it
+- [ ] After a monitor is added or removed, the picture re-forms and fades back in
+- [ ] CI: a second monitor of a different size, added and removed while the saver
+      shows (if Ubuntu ships Mutter's test library)
+
+## Milestone 5: Hand-over, 0.5.0 (not released)
 
 - [ ] After a run time (30 minutes, fixed until preferences): lock first if GNOME's
       lock setting is on, then let GNOME blank the screen
 
-## Milestone 5: Backgrounds, 0.5.0 (not released)
+## Milestone 6: Backgrounds, 0.6.0 (not released)
 
 - [ ] More backgrounds: rain on a window, or other simple effects
 - [ ] Rotating between backgrounds
 
-## Milestone 6: Orbits module, 0.6.0 (not released)
+## Milestone 7: Orbits module, 0.7.0 (not released)
 
-- [ ] Orbits, per monitor
+- [ ] Orbits, per monitor (spanning if it looks right)
 
-## Milestone 7: Preferences, 0.7.0 (not released)
+## Milestone 8: Preferences, 0.8.0 (not released)
 
 - [ ] Preferences window: idle delay, run time before blanking, backgrounds (which,
-      rotating or one, Aurora's themes cycling or one fixed), faces, span mode
+      rotating or one, Aurora's themes cycling or one fixed), faces, spanning or per
+      monitor
 - [ ] Preview now
-
-## Milestone 8: Spanning, 0.8.0 (not released)
-
-- [ ] Modules that support it span all monitors as one canvas
 
 ## Milestone 9: Packaging and review, 0.9.0 (not released)
 

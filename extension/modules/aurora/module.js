@@ -19,7 +19,7 @@ const LEVEL = 0.55;
 const FPS = 30;
 const GRAIN = 0.08;
 const GRAIN_STEP = 0.2; // seconds between grain patterns; held still with reduced motion
-const FIXED_THEME = null; // a theme index to hold just one: a setting in milestone 7
+const FIXED_THEME = null; // a theme index to hold just one: a setting in milestone 8
 
 export default {
     id: 'aurora',

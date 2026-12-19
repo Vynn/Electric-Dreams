@@ -5,7 +5,7 @@
 //
 // Chosen in the design study (2026-12-18): the colours blend from one theme to the next
 // all the time, slowly and at a constant pace, never holding on one; or one theme stays
-// fixed (a setting once there are preferences, milestone 7).
+// fixed (a setting once there are preferences, milestone 8).
 
 export const THEMES = Object.freeze([
     {name: 'Boreal', base: '#02060c', glow: '#06231f', colors: ['#00e0a4', '#1b7cff', '#7a3cff', '#00b3ff', '#2affd5']},

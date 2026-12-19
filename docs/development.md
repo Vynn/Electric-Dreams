@@ -201,7 +201,7 @@ other object, watch and signal belongs to the Saver, so tear-down is one call.
    `ease()` otherwise jumps to the end when animations are off.
 
 It has no time limit yet. The hand-over to GNOME's blanking and lock comes in
-milestone 4.
+milestone 5.
 
 ## GNOME 50 and 51
 
@@ -260,6 +260,7 @@ its main branch, not a release tag.
 | Aurora, Clock, `compat.js`, `host.js`, `motion.js`, wiring in `saver.js` and `overlay.js` (milestone 3) | Every API checked in the 50.0 and 51.0 sources (table above); every file parses; the modules' arithmetic is unit-tested; packs into the zip. Works in a nested and a real GNOME 50.1 session (owner, 2026-12-18): installs, enables, shows the Clock over the Aurora after the idle delay, looks as designed, and closes on input. Not yet tested: disabling while it shows, locking, hot-plug, the clock format and reduced-motion settings, CPU and GPU use (tests 9 to 12 and 17 to 22). Not yet run in CI or on GNOME 51, so the GNOME 51 shader path is unchecked |
 | Lint and rules check | ESLint (GNOME's configuration) passes on the repository, and `tools/check-rules.sh` passes; each of its six rules fails as intended on a copy with one break each (2026-12-18). Not yet run in CI |
 | Design study `design/clock-over-aurora.html` | Runs in a browser with no console errors (2026-12-18). Worst contrast over the shader with the chosen settings, two runs with different window sizes and random fields, each over one loop of the four themes: time 5.5:1 and 7.4:1; date at 85 % opacity 4.75:1 and 5.7:1, at 90 % (chosen) 6.2:1 (second run only). 36 points sampled under each line per step; thin strokes and anti-aliasing aren't modelled |
+| Design study `design/spanning.html` | Runs in a browser with no console errors (2026-12-18). Checked by eye in Claude's browser pane: all seven layouts, span and per-monitor modes, both field layouts, and unplugging a monitor with the fade. The Clock's area, size and speed figures in its panel come from the same arithmetic the extension will use; not yet unit-tested |
 | Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's new checks (both layers, shader errors), haven't run yet |
 | `tools/check-version.sh` | Passes on the repo at 0.2.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes |

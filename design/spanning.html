@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+  Design study: spanning, for milestone 4.
+  Open this file in a browser; it needs nothing else.
+
+  One picture across all monitors. Each monitor draws its own slice of a shared canvas
+  (decision 8, "slices"), as the extension would: the field, the colours and the Clock's
+  position are worked out from the same time and seed on every monitor, so the slices
+  line up. The screens are drawn to scale; the grey around them is the room, and any
+  part of the canvas no screen covers is never seen. Bezels are drawn 3 px wide, with no
+  compensation for them, as GNOME lays monitors out.
+
+  The shader is the extension's Aurora shader (extension/modules/aurora/shader.js) with
+  two additions, u_origin and u_canvas, so the glow and vignette can lie over the whole
+  canvas. With u_origin at 0 and u_canvas equal to u_size it draws exactly what the
+  milestone 3 shader draws. Palettes, level, frame rate, the Clock, its tint and the dark
+  shade are as decided in design/clock-over-aurora.html.
+
+  Settled on 2026-12-18: the panel's defaults, marked "decided".
+
+  Press H to hide or show the panel.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study: Spanning</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #1d1f24;   /* the room */
+    font: 15px/1.4 'Ubuntu Sans', Ubuntu, Cantarell, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Layers, bottom to top: frames and screens, the shader, the Clock copies, guides. */
+  #frames, #gl, #clocks, #guides { position: fixed; inset: 0; pointer-events: none; }
+  #frames { z-index: 0; }
+  #gl { z-index: 1; width: 100%; height: 100%; }
+  #clocks { z-index: 2; --clock-hue: 30; --ink: hsl(var(--clock-hue) 35% 90%); }
+  #guides { z-index: 3; }
+
+  .frame { position: absolute; background: #050608; border-radius: 3px; }
+  .screen { position: absolute; background: #0a0c10; }   /* the overlay's own near-black */
+  .mon { position: absolute; overflow: hidden; }           /* each monitor clips its copy */
+
+  /* ---------- the Clock, as decided for milestone 3 ---------- */
+  .copy { position: absolute; left: 0; top: 0; z-index: 0; color: var(--ink); will-change: transform;
+    font-family: 'Ubuntu Sans', Ubuntu, Cantarell, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  .face { position: relative; display: grid; justify-items: center; line-height: 1; }
+  .halo { position: absolute; inset: -45% -25%; z-index: -1;
+    background: radial-gradient(closest-side, rgb(0 0 0 / 0.45), transparent); }
+  .time { display: flex; align-items: center; font-weight: 300; letter-spacing: -0.02em; }
+  .group { display: flex; }
+  .slot { position: relative; display: inline-block; width: 0.6em; height: 1em; overflow: hidden; }
+  .digit { position: absolute; inset: 0; text-align: center;
+    transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1), opacity 0.7s ease; }
+  .digit.is-entering { transform: translateY(60%); opacity: 0; transition: none; }
+  .digit.is-leaving { transform: translateY(-60%); opacity: 0; }
+  .colon { width: 0.32em; text-align: center; transform: translateY(-0.06em);
+    animation: breathe 2s ease-in-out infinite alternate; }
+  .ampm { align-self: flex-start; margin: 0.9em 0 0 0.35em; font-size: 0.16em; font-weight: 400;
+    letter-spacing: 0.04em; opacity: 0.6; }
+  .minute { width: 100%; height: max(1px, 0.012em); background: hsl(var(--clock-hue) 30% 90% / 0.12);
+    overflow: hidden; margin-top: 0.08em; }
+  .minute i { display: block; height: 100%; background: currentColor; opacity: 0.55;
+    transform-origin: left center; animation: minute 60s linear infinite; }
+  .date { margin-top: 1em; font-size: 0.11em; font-weight: 400; letter-spacing: 0.01em; opacity: 0.9; }
+  @keyframes breathe { from { opacity: 0.35; } to { opacity: 0.85; } }
+  @keyframes minute { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+  /* ---------- guides ---------- */
+  .g-canvas { position: absolute; border: 1px dashed #8d919b; }
+  .g-area { position: absolute; border: 1px dotted #8ab4ff; }
+  .g-area span, .g-label {
+    position: absolute; font-size: 11px; line-height: 1; padding: 3px 5px; border-radius: 4px;
+    background: rgb(0 0 0 / 0.6); color: #dfe1e6; white-space: nowrap;
+  }
+  .g-area span { right: 4px; bottom: 4px; color: #b9d0ff; }
+  #guides[hidden] { display: none; }
+
+  /* ---------- study panel ---------- */
+  .panel {
+    position: fixed; left: 16px; top: 16px; z-index: 4; width: 400px;
+    max-height: calc(100% - 32px); overflow: auto;
+    padding: 14px 16px 12px;
+    border-radius: 12px;
+    background: rgb(12 13 17 / 0.9);
+    border: 1px solid rgb(255 255 255 / 0.1);
+    color: #ecebe8;
+    font-size: 13px;
+  }
+  .panel[hidden] { display: none; }
+  .panel h1 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+  .panel .row { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 8px; margin: 6px 0; }
+  .panel label { color: #c9c7c2; }
+  .panel select, .panel button {
+    font: inherit; color: #ecebe8; background: #23252b;
+    border: 1px solid rgb(255 255 255 / 0.18); border-radius: 6px; padding: 3px 6px;
+  }
+  .panel select { min-width: 0; }
+  .panel button { padding: 5px 10px; cursor: pointer; }
+  .panel button:disabled { color: #8d8f95; cursor: default; }
+  .panel select:focus-visible, .panel button:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 1px; }
+  .buttons { display: flex; gap: 8px; margin: 10px 0 4px; flex-wrap: wrap; }
+  .readout { margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.1); }
+  .readout div { display: flex; justify-content: space-between; gap: 10px; margin: 3px 0; font-variant-numeric: tabular-nums; }
+  .readout span:first-child { color: #c9c7c2; }
+  .hint { margin: 8px 0 0; color: #b5b2ad; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="frames" aria-hidden="true"></div>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="clocks" aria-hidden="true"></div>
+<div id="guides" aria-hidden="true"></div>
+
+<section class="panel" id="panel" aria-label="Study controls">
+  <h1>Spanning</h1>
+  <div class="row"><label for="layout">Layout</label>
+    <select id="layout">
+      <option value="one">One monitor</option>
+      <option value="two" selected>Two side by side</option>
+      <option value="three">Three side by side</option>
+      <option value="mixed">1440p and 1080p, tops level</option>
+      <option value="mixedMid">1440p and 1080p, centred</option>
+      <option value="portrait">Portrait beside landscape</option>
+      <option value="laptop">Laptop under an ultrawide</option>
+    </select>
+  </div>
+  <div class="row"><label for="mode">Mode</label>
+    <select id="mode">
+      <option value="span" selected>Span all monitors (default)</option>
+      <option value="per">Per monitor (as 0.3.0)</option>
+    </select>
+  </div>
+  <div class="row"><label for="field">Field</label>
+    <select id="field">
+      <option value="spread" selected>Spread across the width (decided)</option>
+      <option value="longer">Sized by the longer side (as now)</option>
+    </select>
+  </div>
+  <div class="row"><label for="frame">Glow, vignette</label>
+    <select id="frame">
+      <option value="span" selected>Across the span (decided)</option>
+      <option value="each">On each monitor</option>
+    </select>
+  </div>
+  <div class="row"><label for="cspeed">Clock speed</label>
+    <select id="cspeed">
+      <option value="speed" selected>Same as on one monitor (decided)</option>
+      <option value="timing">Same timing (faster when wide)</option>
+    </select>
+  </div>
+  <div class="row"><label for="cstart">Clock starts</label>
+    <select id="cstart">
+      <option value="primary" selected>On the primary monitor (decided)</option>
+      <option value="corner">Top left of its area (as now)</option>
+    </select>
+  </div>
+  <div class="row"><label for="plugfade">After hot-plug</label>
+    <select id="plugfade">
+      <option value="fade" selected>Fade in, 1.2 s (decided)</option>
+      <option value="cut">Cut</option>
+    </select>
+  </div>
+  <div class="row"><label for="guides-opt">Guides</label>
+    <select id="guides-opt">
+      <option value="on" selected>Shown</option>
+      <option value="off">Hidden</option>
+    </select>
+  </div>
+  <div class="row"><label for="speed">Preview speed</label>
+    <select id="speed">
+      <option value="1">1×</option>
+      <option value="8">8×</option>
+      <option value="30">30×</option>
+    </select>
+  </div>
+  <div class="buttons">
+    <button type="button" id="unplug">Unplug the last monitor</button>
+    <button type="button" id="restart">Start again</button>
+  </div>
+  <div class="readout" id="readout">
+    <div><span>Canvas</span><span id="r-canvas">–</span></div>
+    <div><span>Clock area</span><span id="r-area">–</span></div>
+    <div><span>Clock text</span><span id="r-font">–</span></div>
+    <div><span>Side to side</span><span id="r-sweep">–</span></div>
+    <div><span>Drift speed</span><span id="r-pace">–</span></div>
+  </div>
+  <p class="hint">Defaults are the choices settled on 2026-12-18. Sizes are
+    GNOME's logical pixels. Dashed: the canvas, the box around all monitors. Dotted: the
+    area the Clock drifts in, the largest one the screens fully cover. H hides this panel.</p>
+</section>
+
+<script>
+'use strict';
+
+/* =====================================================================================
+ * The shader, as a Cogl snippet: the milestone 3 shader plus u_origin and u_canvas.
+ * Plain GLSL 1.10 / ES 1.00: no arrays, no textures, no version-specific built-ins.
+ * ===================================================================================== */
+const AURORA_DECLARATIONS = `
+uniform vec2 u_size;        // this monitor's size in pixels
+uniform vec2 u_origin;      // where it sits in the canvas, in pixels
+uniform vec2 u_canvas;      // the canvas size; for one monitor, u_size with u_origin 0
+uniform vec3 u_base;        // palette: ground, glow at the bottom, five blob colours
+uniform vec3 u_glow;
+uniform vec3 u_c0;
+uniform vec3 u_c1;
+uniform vec3 u_c2;
+uniform vec3 u_c3;
+uniform vec3 u_c4;
+uniform vec3 u_b0;          // blobs: centre x, y and radius, in this monitor's pixels
+uniform vec3 u_b1;
+uniform vec3 u_b2;
+uniform vec3 u_b3;
+uniform vec3 u_b4;
+uniform float u_grain_seed; // changes a few times a second, or stays put
+uniform float u_grain;      // grain strength
+uniform float u_level;      // overall brightness, 1.0 as designed
+
+float ed_hash(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// One blob, composited as the prototype's CSS does it: each blob is screen-blended
+// with the blobs under it inside the field, at 55 % opacity; col and a are the field's
+// colour (not premultiplied) and coverage so far.
+void ed_blob(vec2 p, vec3 b, vec3 c, inout vec3 col, inout float a) {
+  float t = clamp(length(p - b.xy) / b.z, 0.0, 1.0);
+  float s = 0.55 * (1.0 - t);
+  vec3 scr = col + c - col * c;
+  vec3 co = s * (1.0 - a) * c + s * a * scr + (1.0 - s) * a * col;
+  float ao = s + a * (1.0 - s);
+  col = ao > 0.0 ? co / ao : vec3(0.0);
+  a = ao;
+}
+`;
+
+const AURORA_CODE = `
+vec2 uv = cogl_tex_coord_in[0].xy;
+vec2 p = uv * u_size;               // this monitor's pixels: blobs and grain
+vec2 c = (p + u_origin) / u_canvas; // place in the canvas, 0 to 1: glow and vignette
+
+// Ground: an elliptical glow rising from below the bottom edge.
+vec2 q = (c - vec2(0.5, 1.15)) / vec2(1.2, 0.9);
+vec3 col = mix(u_glow, u_base, clamp(length(q) / 0.7, 0.0, 1.0));
+
+// The field of blobs, then laid over the ground.
+vec3 f = vec3(0.0);
+float fa = 0.0;
+ed_blob(p, u_b0, u_c0, f, fa);
+ed_blob(p, u_b1, u_c1, f, fa);
+ed_blob(p, u_b2, u_c2, f, fa);
+ed_blob(p, u_b3, u_c3, f, fa);
+ed_blob(p, u_b4, u_c4, f, fa);
+col = f * fa + col * (1.0 - fa);
+
+// Grain, overlay-blended, so gradients don't band on 8-bit panels.
+float n = ed_hash(floor(p) + u_grain_seed);
+vec3 ov = mix(2.0 * col * n, 1.0 - 2.0 * (1.0 - col) * (1.0 - n), step(0.5, col));
+col = mix(col, ov, u_grain);
+
+// Vignette.
+float v = length((c - 0.5) * 2.0) / 1.41421;
+col *= 1.0 - 0.55 * clamp((v - 0.45) / 0.55, 0.0, 1.0);
+
+cogl_color_out = vec4(col * u_level, 1.0);
+`;
+
+/* ---------- as decided for milestone 3 ---------- */
+const PALETTES = [
+  { base: '#02060c', glow: '#06231f', colors: ['#00e0a4', '#1b7cff', '#7a3cff', '#00b3ff', '#2affd5'] },
+  { base: '#020812', glow: '#071a2b', colors: ['#2dd4bf', '#0ea5e9', '#4f5bea', '#22d3ee', '#93c5fd'] },
+  { base: '#0a0405', glow: '#2a0b08', colors: ['#ff4d2e', '#ff9a3c', '#c2185b', '#ff2d6f', '#ffcc66'] },
+  { base: '#08040e', glow: '#1f0a24', colors: ['#f472b6', '#c084fc', '#fb7185', '#818cf8', '#fda4af'] },
+];
+const THEME_SECONDS = 180;
+const TURN_SECONDS = 240;
+const LEVEL = 0.55;
+const FPS = 30;
+const GRAIN = 0.08;
+const MARGIN = 0.06;          // share of each edge the Clock keeps clear of
+const X_PERIOD = 97;          // the Clock's drift, seconds each way
+const Y_PERIOD = 71;
+const HOTPLUG_FADE = 1.2;     // seconds: the track's cross-fade time
+const START_FADE = 0.4;       // seconds: the overlay's own fade-in
+
+/* ---------- for this study ---------- */
+const INSET = 3;              // CSS px of bezel on each side of a screen
+const ROOM = 28;              // CSS px of room around the canvas
+const PANEL_SPACE = 432;      // CSS px kept clear for the panel
+
+const LAYOUTS = {
+  one: [{ x: 0, y: 0, w: 1920, h: 1080, primary: true }],
+  two: [{ x: 0, y: 0, w: 1920, h: 1080, primary: true }, { x: 1920, y: 0, w: 1920, h: 1080 }],
+  three: [{ x: 0, y: 0, w: 1920, h: 1080 }, { x: 1920, y: 0, w: 1920, h: 1080, primary: true },
+    { x: 3840, y: 0, w: 1920, h: 1080 }],
+  mixed: [{ x: 0, y: 0, w: 2560, h: 1440, primary: true }, { x: 2560, y: 0, w: 1920, h: 1080 }],
+  mixedMid: [{ x: 0, y: 0, w: 2560, h: 1440, primary: true }, { x: 2560, y: 180, w: 1920, h: 1080 }],
+  portrait: [{ x: 0, y: 0, w: 1080, h: 1920 }, { x: 1080, y: 420, w: 1920, h: 1080, primary: true }],
+  laptop: [{ x: 0, y: 0, w: 3440, h: 1440, primary: true }, { x: 760, y: 1440, w: 1920, h: 1200 }],
+};
+
+function mulberry32(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rng = mulberry32((Math.random() * 2 ** 31) | 0);
+const rand = (a, b) => a + rng() * (b - a);
+
+// The same field on every monitor: the extension gets this from timebase.rng('aurora').
+const BLOBS = Array.from({ length: 5 }, () => ({
+  wp: Array.from({ length: 3 }, () => ({ x: rand(-38, 38), y: rand(-28, 28), s: rand(0.7, 1.35) })),
+  size: rand(70, 105),
+  dur: rand(40, 90),
+  phase: rand(0, 90),
+}));
+
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function blobAt(b, t) {
+  const u = (((t + b.phase) / b.dur) % 1 + 1) % 1;
+  const k = Math.min(2, Math.floor(u * 3));
+  const f = ease(u * 3 - k);
+  const a = b.wp[k], c = b.wp[(k + 1) % 3];
+  return { x: a.x + (c.x - a.x) * f, y: a.y + (c.y - a.y) * f, s: a.s + (c.s - a.s) * f };
+}
+
+/**
+ * The blobs on one surface, in its pixels. The field is laid out on `canvas` and this
+ * surface sits at `place` in it.
+ *   longer: as milestone 3: offsets and sizes in hundredths of the canvas's longer side.
+ *   spread: sizes and up-down offsets in hundredths of the canvas's longer side, but no
+ *           more than a 16:9 box of its height; side-to-side offsets in hundredths of its
+ *           width. The same as `longer` for any one monitor up to 16:9, landscape or
+ *           portrait; on a wider canvas the blobs keep a monitor's size and spread out.
+ */
+function blobsOn(t, canvas, place, layout) {
+  const longer = Math.max(canvas.w, canvas.h) / 100;
+  let ux = longer, us = longer;
+  if (layout === 'spread') {
+    us = Math.min(Math.max(canvas.w, canvas.h), canvas.h * 16 / 9) / 100;
+    ux = Math.max(us, canvas.w / 100);
+  }
+  const turn = (t / TURN_SECONDS) * Math.PI * 2;
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  return BLOBS.map((b) => {
+    const at = blobAt(b, t);
+    const x = at.x * cos - at.y * sin, y = at.x * sin + at.y * cos;
+    return [canvas.w / 2 + x * ux - place.x, canvas.h / 2 + y * us - place.y, (b.size / 2) * at.s * us];
+  });
+}
+
+/* ---------- canvas maths (timebase.js in the extension) ---------- */
+function canvasFor(ms) {
+  const x = Math.min(...ms.map((m) => m.x)), y = Math.min(...ms.map((m) => m.y));
+  return { x, y, w: Math.max(...ms.map((m) => m.x + m.w)) - x, h: Math.max(...ms.map((m) => m.y + m.h)) - y };
+}
+
+// The largest rectangle the monitors fully cover. Its edges can only be monitor edges,
+// so it's enough to try every pair of edges each way. Ties go to the one holding the
+// primary monitor's centre.
+function largestCovered(ms, primary) {
+  const edges = (a, b) => [...new Set(ms.flatMap((m) => [m[a], m[a] + m[b]]))].sort((p, q) => p - q);
+  const xs = edges('x', 'w'), ys = edges('y', 'h');
+  const inside = (x, y) => ms.some((m) => x > m.x && x < m.x + m.w && y > m.y && y < m.y + m.h);
+  const cells = xs.slice(0, -1).map((x, i) => ys.slice(0, -1).map((y, j) =>
+    inside((x + xs[i + 1]) / 2, (y + ys[j + 1]) / 2)));
+  const pc = { x: primary.x + primary.w / 2, y: primary.y + primary.h / 2 };
+  let best = null;
+  for (let i1 = 0; i1 < xs.length - 1; i1++) for (let i2 = i1 + 1; i2 < xs.length; i2++)
+    for (let j1 = 0; j1 < ys.length - 1; j1++) for (let j2 = j1 + 1; j2 < ys.length; j2++) {
+      let full = true;
+      for (let i = i1; full && i < i2; i++) for (let j = j1; full && j < j2; j++) full = cells[i][j];
+      if (!full) continue;
+      const r = { x: xs[i1], y: ys[j1], w: xs[i2] - xs[i1], h: ys[j2] - ys[j1] };
+      const size = r.w * r.h;
+      const hasPrimary = pc.x >= r.x && pc.x <= r.x + r.w && pc.y >= r.y && pc.y <= r.y + r.h;
+      if (!best || size > best.size || (size === best.size && hasPrimary && !best.hasPrimary))
+        best = { ...r, size, hasPrimary };
+    }
+  return best;
+}
+
+/* ---------- Clock maths (clock/logic.js in the extension) ---------- */
+const faceFont = (w, h) => Math.round(Math.min(0.15 * w, 0.26 * h));
+const swing = (t, period) => { const u = (((t / period) % 2) + 2) % 2; return ease(u < 1 ? u : 2 - u); };
+// Inverse of swing on its outward half: the time at which it reaches f (0 to 1).
+const swingTime = (f, period) => (Math.acos(1 - 2 * clamp(f, 0, 1)) / Math.PI) * period;
+
+/**
+ * How the face drifts in an area: its range each way, its periods, and the time offsets
+ * that put it where it starts.
+ */
+function driftPlan(area, faceW, faceH, startAt) {
+  const ax = Math.max(0, (area.w * (1 - 2 * MARGIN) - faceW) / 2);
+  const ay = Math.max(0, (area.h * (1 - 2 * MARGIN) - faceH) / 2);
+  // Same speed: the side-to-side period grows with the range, measured against a 16:9
+  // monitor as tall as the area.
+  const refW = Math.min(area.w, area.h * 16 / 9);
+  const axRef = Math.max(0, (refW * (1 - 2 * MARGIN) - faceW) / 2);
+  const px = state.cspeed === 'speed' && axRef > 0 ? X_PERIOD * Math.max(1, ax / axRef) : X_PERIOD;
+  const py = Y_PERIOD;
+  let tx = 0, ty = 0;   // as milestone 3: starts at the top left of its range
+  if (state.cstart === 'primary') {
+    const cx = area.x + area.w / 2, cy = area.y + area.h / 2;
+    tx = ax ? swingTime((clamp(startAt.x - cx, -ax, ax) + ax) / (2 * ax), px) : 0;
+    ty = ay ? swingTime((clamp(startAt.y - cy, -ay, ay) + ay) / (2 * ay), py) : 0;
+  }
+  return { area, ax, ay, px, py, tx, ty, axRef };
+}
+
+function faceAt(plan, t, faceW, faceH) {
+  const x = -plan.ax + 2 * plan.ax * swing(t + plan.tx, plan.px);
+  const y = -plan.ay + 2 * plan.ay * swing(t + plan.ty, plan.py);
+  return { x: plan.area.x + plan.area.w / 2 + x - faceW / 2, y: plan.area.y + plan.area.h / 2 + y - faceH / 2 };
+}
+
+/* ---------- state ---------- */
+const state = {
+  layout: 'two', mode: 'span', field: 'spread', frame: 'span', cspeed: 'speed',
+  cstart: 'primary', plugfade: 'fade', guides: true, speed: 1, unplugged: false,
+};
+let simTime = 0;          // seconds of motion, scaled by preview speed
+let shownAt = 0;          // simTime when the modules last (re)started
+let lastReal = performance.now();
+let lastDraw = 0;
+let cyclePos = Math.floor(rng() * PALETTES.length);
+let colors = paletteColors(cyclePos);
+let view = null;          // what's on screen: monitors, canvas, scale, copies
+
+function paletteColors(i) {
+  const p = PALETTES[i];
+  return { base: hex(p.base), glow: hex(p.glow), c: p.colors.map(hex) };
+}
+function hueOf([r, g, b]) {
+  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  if (!d) return 0;
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+/* ---------- WebGL: runs the Cogl snippet by naming its two built-ins ---------- */
+const glCanvas = document.getElementById('gl');
+const gl = glCanvas.getContext('webgl', { antialias: false, alpha: true, premultipliedAlpha: true });
+const VERT = `
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+  v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);   // top-left origin, as Cogl's
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`;
+const FRAG = `
+precision highp float;
+varying vec2 v_uv;
+vec4 cogl_tex_coord_in[1];
+vec4 cogl_color_out;
+${AURORA_DECLARATIONS}
+void main() {
+  cogl_tex_coord_in[0] = vec4(v_uv, 0.0, 1.0);
+${AURORA_CODE}
+  gl_FragColor = cogl_color_out;
+}`;
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(prog, 'a_pos');
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+const U = {};
+for (const n of ['u_size', 'u_origin', 'u_canvas', 'u_base', 'u_glow', 'u_c0', 'u_c1', 'u_c2', 'u_c3',
+                 'u_c4', 'u_b0', 'u_b1', 'u_b2', 'u_b3', 'u_b4', 'u_grain_seed', 'u_grain', 'u_level'])
+  U[n] = gl.getUniformLocation(prog, n);
+
+/* ---------- building the scene ---------- */
+const framesEl = document.getElementById('frames');
+const clocksEl = document.getElementById('clocks');
+const guidesEl = document.getElementById('guides');
+const panel = document.getElementById('panel');
+const twelve = (() => {
+  try {
+    const hc = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
+    return hc === 'h11' || hc === 'h12';
+  } catch (e) { return false; }
+})();
+const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+
+function monitorsNow() {
+  const ms = LAYOUTS[state.layout];
+  if (!state.unplugged || ms.length < 2) return ms;
+  const rest = ms.slice(0, -1);
+  // Unplugging the primary hands the role to another monitor, as GNOME does.
+  return rest.some((m) => m.primary) ? rest : rest.map((m, i) => ({ ...m, primary: i === 0 }));
+}
+
+function makeCopy() {
+  const el = document.createElement('div');
+  el.className = 'copy';
+  el.innerHTML = '<div class="face"><div class="halo"></div><div class="time">' +
+    '<span class="group" data-g="h"></span><span class="colon">:</span>' +
+    '<span class="group" data-g="m"></span><span class="ampm"></span></div>' +
+    '<div class="minute"><i></i></div><div class="date"></div></div>';
+  const q = (s) => el.querySelector(s);
+  const copy = { el, face: q('.face'), groups: { h: q('[data-g="h"]'), m: q('[data-g="m"]') },
+    ampm: q('.ampm'), bar: q('.minute i'), date: q('.date'), lastMinute: -1, fw: 0, fh: 0 };
+  copy.ampm.hidden = !twelve;
+  return copy;
+}
+
+function setGroup(copy, g, text) {
+  const box = copy.groups[g];
+  if (box.children.length !== text.length) {
+    box.innerHTML = Array.from(text, (c) => `<span class="slot"><span class="digit">${c}</span></span>`).join('');
+    return;
+  }
+  Array.from(text).forEach((c, i) => {
+    const slot = box.children[i];
+    const cur = slot.querySelector('.digit:not(.is-leaving)');
+    if (cur && cur.textContent === c) return;
+    if (cur) { cur.classList.add('is-leaving'); setTimeout(() => cur.remove(), 1500); }
+    const next = document.createElement('span');
+    next.className = 'digit is-entering';
+    next.textContent = c;
+    slot.appendChild(next);
+    void next.offsetWidth;
+    next.classList.remove('is-entering');
+  });
+}
+
+function tickCopy(copy, now) {
+  let h = now.getHours();
+  const m = now.getMinutes();
+  if (twelve) { copy.ampm.textContent = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; setGroup(copy, 'h', String(h)); }
+  else setGroup(copy, 'h', String(h).padStart(2, '0'));
+  setGroup(copy, 'm', String(m).padStart(2, '0'));
+  if (m !== copy.lastMinute) {
+    copy.lastMinute = m;
+    copy.date.textContent = dateFmt.format(now);
+    const into = now.getSeconds() + now.getMilliseconds() / 1000;
+    copy.bar.style.animation = 'none';
+    void copy.bar.offsetWidth;
+    copy.bar.style.animation = '';
+    copy.bar.style.animationDelay = `-${into.toFixed(2)}s`;
+    return true;   // the width may have changed
+  }
+  return false;
+}
+
+function tick() {
+  if (!view) return;
+  const now = new Date();
+  let changed = false;
+  for (const s of view.surfaces) changed = tickCopy(s.copy, now) || changed;
+  if (changed) { measure(); plan(); }
+}
+
+// Everything that depends on the layout and the window size.
+function layout() {
+  const ms = monitorsNow();
+  const primary = ms.find((m) => m.primary);
+  const canvas = canvasFor(ms);
+  const left = panel.hidden ? 0 : PANEL_SPACE;
+  const availW = innerWidth - left - 2 * ROOM, availH = innerHeight - 2 * ROOM;
+  const scale = Math.min(availW / canvas.w, availH / canvas.h);
+  const ox = left + ROOM + (availW - canvas.w * scale) / 2 - canvas.x * scale;
+  const oy = ROOM + (availH - canvas.h * scale) / 2 - canvas.y * scale;
+  return { ms, primary, canvas, scale, ox, oy, area: largestCovered(ms, primary) };
+}
+
+// A monitor's visible screen, inside its bezel, in CSS pixels.
+function screenRect(m) {
+  return { x: view.ox + m.x * view.scale + INSET, y: view.oy + m.y * view.scale + INSET,
+    w: m.w * view.scale - 2 * INSET, h: m.h * view.scale - 2 * INSET };
+}
+const place = (el, r) => Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+
+function build() {
+  view = layout();
+  framesEl.replaceChildren();
+  clocksEl.replaceChildren();
+  view.surfaces = view.ms.map((m) => {
+    const frame = document.createElement('div');
+    frame.className = 'frame';
+    const screen = document.createElement('div');
+    screen.className = 'screen';
+    const mon = document.createElement('div');
+    mon.className = 'mon';
+    const copy = makeCopy();
+    mon.appendChild(copy.el);
+    framesEl.append(frame, screen);
+    clocksEl.appendChild(mon);
+    return { m, frame, screen, mon, copy };
+  });
+  const now = new Date();
+  for (const s of view.surfaces) tickCopy(s.copy, now);
+  position();
+}
+
+function position() {
+  const k = view.scale;
+  for (const s of view.surfaces) {
+    place(s.frame, { x: view.ox + s.m.x * k, y: view.oy + s.m.y * k, w: s.m.w * k, h: s.m.h * k });
+    place(s.screen, screenRect(s.m));
+    place(s.mon, screenRect(s.m));
+    // Span: one size for every copy, from the Clock's area. Per monitor: each its own.
+    const font = state.mode === 'span' ? faceFont(view.area.w, view.area.h) : faceFont(s.m.w, s.m.h);
+    s.font = font;
+    s.copy.face.style.fontSize = (font * k).toFixed(2) + 'px';
+  }
+  measure();
+  plan();
+  drawGuides();
+  const dpr = window.devicePixelRatio || 1;
+  glCanvas.width = Math.round(innerWidth * dpr);
+  glCanvas.height = Math.round(innerHeight * dpr);
+  draw();
+}
+
+// The face's size in logical pixels.
+function measure() {
+  for (const s of view.surfaces) {
+    s.copy.fw = s.copy.face.offsetWidth / view.scale;
+    s.copy.fh = s.copy.face.offsetHeight / view.scale;
+  }
+}
+
+function plan() {
+  const p = view.primary;
+  if (state.mode === 'span') {
+    const c = view.surfaces[0].copy;
+    view.plan = driftPlan(view.area, c.fw, c.fh, { x: p.x + p.w / 2, y: p.y + p.h / 2 });
+  } else {
+    for (const s of view.surfaces)
+      s.plan = driftPlan(s.m, s.copy.fw, s.copy.fh, { x: s.m.x + s.m.w / 2, y: s.m.y + s.m.h / 2 });
+  }
+  readout();
+}
+
+function drawGuides() {
+  guidesEl.replaceChildren();
+  guidesEl.hidden = !state.guides;
+  const k = view.scale;
+  const box = (cls, r) => { const d = document.createElement('div'); d.className = cls; place(d, r); guidesEl.appendChild(d); return d; };
+  const c = view.canvas;
+  if (view.ms.length > 1) box('g-canvas', { x: view.ox + c.x * k - 1, y: view.oy + c.y * k - 1, w: c.w * k + 2, h: c.h * k + 2 });
+  if (state.mode === 'span') {
+    const a = view.area;
+    const d = box('g-area', { x: view.ox + a.x * k + INSET + 1, y: view.oy + a.y * k + INSET + 1,
+      w: a.w * k - 2 * INSET - 2, h: a.h * k - 2 * INSET - 2 });
+    const t = document.createElement('span');
+    t.textContent = `Clock area ${a.w} × ${a.h}`;
+    d.appendChild(t);
+  }
+  for (const s of view.surfaces) {
+    const r = screenRect(s.m);
+    const l = document.createElement('div');
+    l.className = 'g-label';
+    l.textContent = `${s.m.w} × ${s.m.h}${s.m.primary ? ' · primary' : ''}`;
+    Object.assign(l.style, { left: r.x + 6 + 'px', top: r.y + 6 + 'px' });
+    guidesEl.appendChild(l);
+  }
+}
+
+function readout() {
+  const set = (id, v) => { document.getElementById(id).textContent = v; };
+  const c = view.canvas;
+  set('r-canvas', `${c.w} × ${c.h}`);
+  const plans = state.mode === 'span' ? [view.plan] : view.surfaces.map((s) => s.plan);
+  const fonts = state.mode === 'span' ? [view.surfaces[0].font] : view.surfaces.map((s) => s.font);
+  set('r-area', state.mode === 'span' ? `${view.area.w} × ${view.area.h}` : 'each monitor');
+  set('r-font', [...new Set(fonts)].map((f) => f + ' px').join(', '));
+  set('r-sweep', [...new Set(plans.map((p) => Math.round(p.px) + ' s each way'))].join(', '));
+  const pace = (p) => (p.px ? (2 * p.ax) / p.px : 0);
+  const p0 = plans[0];
+  const one = p0.axRef ? (2 * p0.axRef) / X_PERIOD : 0;
+  set('r-pace', `${pace(p0).toFixed(1)} px/s (one 16:9 monitor: ${one.toFixed(1)})`);
+}
+
+/* ---------- drawing ---------- */
+function draw() {
+  const t = simTime;
+  const dpr = window.devicePixelRatio || 1;
+  const H = glCanvas.height;
+  gl.disable(gl.SCISSOR_TEST);
+  gl.viewport(0, 0, glCanvas.width, H);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.SCISSOR_TEST);
+
+  gl.uniform3fv(U.u_base, colors.base);
+  gl.uniform3fv(U.u_glow, colors.glow);
+  colors.c.forEach((c, i) => gl.uniform3fv(U['u_c' + i], c));
+  gl.uniform1f(U.u_grain_seed, Math.floor(t / 0.2) % 97);
+  gl.uniform1f(U.u_grain, GRAIN);
+  gl.uniform1f(U.u_level, LEVEL);
+
+  const k = view.scale;
+  const span = state.mode === 'span';
+  // The canvas's top-left corner, in device pixels.
+  const cx = (view.ox + view.canvas.x * k) * dpr, cy = (view.oy + view.canvas.y * k) * dpr;
+  const canvasPx = { w: view.canvas.w * k * dpr, h: view.canvas.h * k * dpr };
+  for (const s of view.surfaces) {
+    const r = screenRect(s.m);
+    const x0 = Math.round(r.x * dpr), y0 = Math.round(r.y * dpr);
+    const w = Math.round((r.x + r.w) * dpr) - x0, h = Math.round((r.y + r.h) * dpr) - y0;
+    gl.viewport(x0, H - y0 - h, w, h);
+    gl.scissor(x0, H - y0 - h, w, h);
+    // This monitor's own corner, for drawing it on its own.
+    const mx = (view.ox + s.m.x * k) * dpr, my = (view.oy + s.m.y * k) * dpr;
+    const ownPx = { w: s.m.w * k * dpr, h: s.m.h * k * dpr };
+    const fieldOn = span ? canvasPx : ownPx;
+    const at = span ? { x: x0 - cx, y: y0 - cy } : { x: x0 - mx, y: y0 - my };
+    blobsOn(t, fieldOn, at, state.field).forEach((b, i) => gl.uniform3f(U['u_b' + i], b[0], b[1], b[2]));
+    gl.uniform2f(U.u_size, w, h);
+    if (span && state.frame === 'span') {
+      gl.uniform2f(U.u_origin, at.x, at.y);
+      gl.uniform2f(U.u_canvas, canvasPx.w, canvasPx.h);
+    } else {
+      gl.uniform2f(U.u_origin, x0 - mx, y0 - my);
+      gl.uniform2f(U.u_canvas, ownPx.w, ownPx.h);
+    }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  // The Clock: in span mode every copy is placed from the one position in the canvas,
+  // and each monitor shows only its own part.
+  const tt = t - shownAt;
+  clocksEl.style.setProperty('--clock-hue', hueOf(colors.c[0]).toFixed(1));
+  for (const s of view.surfaces) {
+    const p = span ? view.plan : s.plan;
+    const pos = faceAt(p, tt, s.copy.fw, s.copy.fh);
+    const x = (pos.x - s.m.x) * k - INSET, y = (pos.y - s.m.y) * k - INSET;
+    s.copy.el.style.transform = `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px)`;
+  }
+}
+
+/* ---------- fades ---------- */
+function fadeIn(seconds) {
+  for (const el of [glCanvas, clocksEl]) {
+    el.style.transition = 'none';
+    el.style.opacity = seconds ? '0' : '1';
+    void el.offsetWidth;
+    if (seconds) {
+      el.style.transition = `opacity ${seconds}s ease-in-out`;
+      el.style.opacity = '1';
+    }
+  }
+}
+
+// The saver showing again: modules start afresh (the Clock from its start), time and
+// seed carry on, so the colours and field don't jump.
+function restart(fadeSeconds) {
+  shownAt = simTime;
+  build();
+  fadeIn(fadeSeconds);
+}
+
+/* ---------- loop ---------- */
+function frame(nowMs) {
+  const dt = Math.min(1, (nowMs - lastReal) / 1000);
+  lastReal = nowMs;
+  simTime += dt * state.speed;
+  cyclePos = (cyclePos + (dt * state.speed) / THEME_SECONDS) % PALETTES.length;
+  const i = Math.floor(cyclePos);
+  const a = paletteColors(i), b = paletteColors((i + 1) % PALETTES.length), f = cyclePos - i;
+  colors = { base: mix(a.base, b.base, f), glow: mix(a.glow, b.glow, f), c: a.c.map((v, j) => mix(v, b.c[j], f)) };
+  if (nowMs - lastDraw >= 1000 / FPS - 2) {
+    lastDraw = nowMs;
+    draw();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+const unplugBtn = document.getElementById('unplug');
+function syncUnplug() {
+  const n = LAYOUTS[state.layout].length;
+  unplugBtn.disabled = n < 2;
+  unplugBtn.textContent = state.unplugged ? 'Plug it back in' : 'Unplug the last monitor';
+}
+const on = (id, fn) => document.getElementById(id).addEventListener('change', (e) => fn(e.target.value));
+on('layout', (v) => { state.layout = v; state.unplugged = false; syncUnplug(); restart(START_FADE); });
+on('mode', (v) => { state.mode = v; position(); });
+on('field', (v) => { state.field = v; });
+on('frame', (v) => { state.frame = v; });
+on('cspeed', (v) => { state.cspeed = v; plan(); });
+on('cstart', (v) => { state.cstart = v; plan(); });
+on('plugfade', (v) => { state.plugfade = v; });
+on('guides-opt', (v) => { state.guides = v === 'on'; drawGuides(); });
+on('speed', (v) => { state.speed = Number(v); });
+unplugBtn.addEventListener('click', () => {
+  state.unplugged = !state.unplugged;
+  syncUnplug();
+  restart(state.plugfade === 'fade' ? HOTPLUG_FADE : 0);
+});
+document.getElementById('restart').addEventListener('click', () => restart(START_FADE));
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'h' || e.key === 'H') && e.target.tagName !== 'SELECT') {
+    panel.hidden = !panel.hidden;
+    position();
+  }
+});
+window.addEventListener('resize', () => position());
+
+syncUnplug();
+restart(START_FADE);
+setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (Date.now() % 1000) + 5);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

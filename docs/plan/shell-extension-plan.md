@@ -11,7 +11,8 @@ Background: [../research/gnome-shell-extension.md](../research/gnome-shell-exten
 In:
 - Starts after a set idle time, covers every monitor, and ends on any key, click or
   real pointer movement.
-- Shows a face (the Clock) over a background (Aurora) on every monitor. Each layer
+- Shows a face (the Clock) over a background (Aurora), as one picture across all
+  monitors by default, or a copy on each monitor. Each layer
   cycles its own list of modules with cross-fades, as the browser prototype does.
   More backgrounds come later (rain on a window, other simple effects), rotating or
   one chosen.
@@ -19,7 +20,7 @@ In:
   locks first if GNOME's lock setting is on.
 - Does not start while an app has asked to keep the screen awake (video, presentations).
 - Preferences window: idle delay, run time before blanking, backgrounds and faces,
-  span mode, and a "Preview now" button.
+  spanning or per monitor, and a "Preview now" button.
 - Ported from the prototype: Clock (a face), Aurora (a background), Orbits.
 
 Out of version 1:
@@ -38,13 +39,14 @@ idle for N minutes (Meta.IdleMonitor watch)
   -> the scene starts a background and a face on every monitor
 any input (user-active watch, or an event on the modal actor)
   -> fade out, popModal, release inhibitor, destroy actors
-run time M reached (milestone 4; until then it runs until input)
+run time M reached (milestone 5; until then it runs until input)
   -> if lock is enabled: Main.screenShield.lock(true)
   -> release our inhibitor so GNOME blanks as usual, then tear down
 ```
 
 Monitor hot-plug while showing: rebuild the per-monitor actors from
-`Main.layoutManager.monitors`, keeping the shared start time.
+`Main.layoutManager.monitors`, keeping the shared start time. From milestone 4 the
+picture re-forms across the new layout and fades back in.
 
 ## 3. Compatibility between GNOME 50 and 51
 
@@ -93,7 +95,7 @@ Electric-Dreams/                  (repo root)
 │       ├── index.js              every module, and what the scene shows
 │       ├── clock/module.js, logic.js
 │       ├── aurora/module.js, shader.js, palettes.js, field.js
-│       └── orbits/module.js      (milestone 6)
+│       └── orbits/module.js      (milestone 7)
 ├── tests/unit/                   plain gjs tests, no Shell needed
 ├── tests/shell/                  headless Shell smoke test (CI)
 ├── design/                       design studies (HTML)
@@ -143,15 +145,18 @@ arithmetic import nothing from Shell, so the unit tests run them under plain `gj
 
 - **Clock (a face):** St.Label digits in clipped fixed-width slots, eased on
   `translation-y`; a hairline eased on `scale-x` over each minute; the group drifts on
-  a Lissajous path, moved each frame. Per monitor only. Over a background it has a dark
+  a Lissajous path, moved each frame. Per monitor in milestone 3; from milestone 4 one
+  Clock drifts across all monitors by default, inside the largest rectangle they fully
+  cover (decision 8). Over a background it has a dark
   radial shade behind it and takes its tint from the background's accent colour, and
   the date is at 90 % opacity (design study, 2026-12-18).
 - **Aurora (a background):** one fragment shader drawing the ground, five soft blobs
   blended as the prototype's CSS does, grain and a vignette. JavaScript works out the
   colours and where the blobs are each frame and passes them in as uniforms. Colours
   blend slowly through four themes (3 minutes each, never holding), or one stays fixed
-  (a setting in milestone 7). 55 % brightness, redrawn 30 times a second (design study,
-  2026-12-18). Spans cleanly later: the field is laid out in canvas coordinates.
+  (a setting in milestone 8). 55 % brightness, redrawn 30 times a second (design study,
+  2026-12-18). Spans from milestone 4: each monitor draws its part of one field laid
+  out on the canvas (decision 8).
 - **Orbits:** ring groups rotated by eases or a frame callback, dots as small St.Widgets
   with a background colour, tilt through `rotation-angle-x`. Per monitor first; spanning
   later if it looks right.
@@ -192,6 +197,19 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
 6. **Shaders (2026-12-18):** GNOME Shell's own split between 50 and 51 (option S1 of
    three; see the research notes).
 7. **Lint (2026-12-18):** ESLint with GNOME's configuration and an own rules check.
+8. **Spanning (2026-12-18):** one picture across all monitors is the default; per
+   monitor stays as a mode for preferences. Each monitor keeps its own actors and its
+   own copy of each module, and each copy draws its part of the shared canvas (the
+   "slices" option), rather than one actor across all monitors, whose shader would
+   draw into one texture covering the whole canvas. The Clock drifts inside the
+   largest rectangle the monitors fully cover. After a monitor is added or removed,
+   the picture re-forms and fades back in over 1.2 s. Settled in the design study
+   (`design/spanning.html`): the Aurora's blobs spread across the span's width at one
+   monitor's size, so a single monitor up to 16:9 looks as it does now; the glow and
+   vignette lie across the whole span; the Clock drifts at one monitor's speed, so a
+   wider area takes longer to cross; and it starts on the primary monitor. Where the
+   largest covered area is taller than wide (a laptop under an ultrawide, say), the
+   Clock drifts up and down through it; that rule stays as it is.
 
 ## 10. Milestones
 
@@ -204,13 +222,15 @@ older notes give each one number lower.)
    Proves the session side.
 3. Clock over Aurora: the core port (registry, context, track, scene, timebase) with
    unit tests, the `compat.js` shader path, the Aurora background and the Clock face.
-4. Hand-over after the run time (30 minutes until preferences): lock first if GNOME's
+4. Spanning: one picture across all monitors, by default (decision 8).
+5. Hand-over after the run time (30 minutes until preferences): lock first if GNOME's
    setting says so, then let GNOME blank.
-5. More backgrounds (rain on a window, other simple effects) and rotating between them.
-6. Orbits module.
-7. Preferences window and Preview now.
-8. Spanning across monitors.
+6. More backgrounds (rain on a window, other simple effects) and rotating between them.
+7. Orbits module.
+8. Preferences window and Preview now.
 9. Packaging and a check against the extensions.gnome.org review rules.
 
 Reordered on 2026-12-18: the Clock moved into 3 with its background, and the hand-over
-moved up from 7 to 4 so the saver can run unattended sooner.
+moved up from 7 to 4 so the saver can run unattended sooner. Later the same day,
+spanning moved up from 8 to 4, ahead of the hand-over, as the default for every
+monitor layout.

@@ -9,7 +9,7 @@ import clock from './clock/module.js';
 export const MODULES = [aurora, clock];
 
 // Bottom first. One of each for now, so nothing cycles; rotating backgrounds comes in
-// milestone 5, and choosing them with preferences in milestone 7.
+// milestone 6, and choosing them with preferences in milestone 8.
 export const LAYERS = Object.freeze([
     {kind: 'background', ids: ['aurora'], cycleSeconds: 0},
     {kind: 'face', ids: ['clock'], cycleSeconds: 0},

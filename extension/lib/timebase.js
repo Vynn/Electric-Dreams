@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // What every monitor shares while the saver shows: one start time and one random seed,
-// so the same module draws the same thing on each monitor, and spanning (milestone 8)
+// so the same module draws the same thing on each monitor, and spanning (milestone 4)
 // can line pictures up. Also the virtual canvas: the box around all monitors. Plain
 // JavaScript with no Shell imports.
 

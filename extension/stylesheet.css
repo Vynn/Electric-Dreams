@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
 /* For now a plain near-black field on every monitor, a shade off true black so it can
-   be told apart from a blanked screen. The modules replace it from 0.4.0 (the clock). */
+   be told apart from a blanked screen. The modules draw over it from 0.3.0. */
 .electric-dreams-monitor {
   background-color: #0a0c10;
 }
