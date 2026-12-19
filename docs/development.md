@@ -1,8 +1,9 @@
 # Development
 
-How the project is laid out, built and tested, and how the extension works. Milestone 2
-(the skeleton) is released; milestone 3 (the Clock over Aurora) works in GNOME 50.1
-sessions, nested and real, and hasn't run in CI yet. See "Verification status" for how far each part is checked.
+How the project is laid out, built and tested, and how the extension works. Milestone 3
+(the Clock over Aurora) is released as 0.3.0: it works in GNOME 50.1 sessions, nested
+and real, and passes CI on 50.1 and 51.0. See "Verification status" for how far each
+part is checked.
 
 ## Folder layout
 
@@ -115,20 +116,22 @@ A nested session prints to the terminal it was started from.
 
 ## Tests
 
-- **Automated, every push (CI):** version check, schema check, pack, and a headless Shell smoke test in
-  Ubuntu 26.04 (GNOME 50) and 26.10 (GNOME 51) containers. The smoke test runs
-  `tests/shell/smoke.js` inside Shell with `gnome-shell-test-tool --headless --extension`:
-  the saver must appear after the idle delay, close on activity, tear down when the
-  extension is disabled while it shows, and work again after re-enabling. It doesn't
-  check the mouse pointer: headless Shell starts with it hidden, so only the manual
-  tests can show that the saver hides it. Activity is
+- **Automated, every push (CI):** version check, schema check, pack, lint, unit tests
+  with the rules check, and a headless Shell smoke test in Ubuntu 26.04 (GNOME 50) and
+  26.10 (GNOME 51) containers. The smoke test runs `tests/shell/smoke.js` inside Shell
+  with `gnome-shell-test-tool --headless --extension`: the saver must appear after the
+  idle delay with both layers (the Aurora and the Clock) on each monitor, close on
+  activity, tear down when the extension is disabled while it shows, and work again
+  after re-enabling. It doesn't check the mouse pointer: headless Shell starts with it
+  hidden, so only the manual tests can show that the saver hides it. Activity is
   simulated by resetting Mutter's idle time over D-Bus, which Mutter only allows when
   `MUTTER_DEBUG_RESET_IDLETIME` is set. The run fails on any `JS ERROR`, `JS WARNING` or
-  critical log line naming Electric Dreams. So that Shell starts in a container without
-  systemd, the script first starts an empty system bus and removes `/run/systemd/seats`
-  (the [CI plan](plan/ci-plan.md)'s trial notes say why).
-  `tests/shell/run-shell-test.sh` installs packages with apt, so it's for CI containers
-  only. Docker could run the same containers here; not set up yet.
+  critical log line naming Electric Dreams, and on any shader that fails to compile or
+  link. So that Shell starts in a container without systemd, the script first starts an
+  empty system bus and removes `/run/systemd/seats` (the [CI plan](plan/ci-plan.md)'s
+  trial notes say why). `tests/shell/run-shell-test.sh` installs packages with apt, so
+  it's for CI containers only. Docker could run the same containers here; not set up
+  yet.
 - **Unit tests, any time:** `gjs -m tests/unit/run.js`. Covers the files marked * in the
   layout, with a fake host (`tests/unit/fake-host.js`) whose clock the tests move by
   hand, so nothing waits and nothing depends on timing. One test reads the design study
@@ -257,12 +260,12 @@ its main branch, not a release tag.
 | --- | --- |
 | Extension (milestone 2) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. In the real session on GNOME 50.1 (2026-12-17, owner): shows after the 3-minute default on every monitor section, edge to edge, including a mirrored output, and closes on a key press and on mouse movement, with no Electric Dreams lines in the Shell log. It stays off while a video plays in a Firefox window (the app's idle inhibitor holds the idle watch, as Mutter's source says). While it shows, its own inhibitor keeps GNOME from blanking past GNOME's delay, and it releases the inhibitor on input (tests 7 and 8, checked with a 20-second log of `gnome-session-inhibit --list` and the lock state). A click alone closes it too. Disabling while it shows, re-enabling, locking and unlocking, and a display change on a mirrored output all behave as intended (tests 9 to 12), and a changed idle delay applies from the next idle period (test 13). Every milestone 2 manual test has passed once on GNOME 50.1. The CI smoke test passes on GNOME 50.1 and 51.0 in a headless session (2026-12-17): shows after the idle delay, closes on simulated activity, tears down when disabled while showing, works again after re-enabling, with no Electric Dreams errors in the log. CI can't test the idle inhibitor (no gnome-session in the container) or pointer hiding (a headless session starts with the pointer already hidden, seen in run 50201106907). Not yet tried on a GNOME 51 desktop. The `version-name` added for 0.2.0 is from the source; not yet seen in `gnome-extensions info` |
 | Core: registry, context and helpers, timebase, theme, track, scene | 38 unit tests pass under GJS 1.88 (2026-12-18), with a fake host: cleanup leaves nothing, cross-fades, cycling, hot-plug, a module failing on one monitor, layers in order, the shared theme. Runs inside Shell as part of the saver (below) |
-| Aurora, Clock, `compat.js`, `host.js`, `motion.js`, wiring in `saver.js` and `overlay.js` (milestone 3) | Every API checked in the 50.0 and 51.0 sources (table above); every file parses; the modules' arithmetic is unit-tested; packs into the zip. Works in a nested and a real GNOME 50.1 session (owner, 2026-12-18): installs, enables, shows the Clock over the Aurora after the idle delay, looks as designed, and closes on input. Not yet tested: disabling while it shows, locking, hot-plug, the clock format and reduced-motion settings, CPU and GPU use (tests 9 to 12 and 17 to 22). Not yet run in CI or on GNOME 51, so the GNOME 51 shader path is unchecked |
-| Lint and rules check | ESLint (GNOME's configuration) passes on the repository, and `tools/check-rules.sh` passes; each of its six rules fails as intended on a copy with one break each (2026-12-18). Not yet run in CI |
+| Aurora, Clock, `compat.js`, `host.js`, `motion.js`, wiring in `saver.js` and `overlay.js` (milestone 3) | Every API checked in the 50.0 and 51.0 sources (table above); every file parses; the modules' arithmetic is unit-tested; packs into the zip. Works in a nested and a real GNOME 50.1 session (owner, 2026-12-18): installs, enables, shows the Clock over the Aurora after the idle delay, looks as designed, and closes on input. The CI smoke test passes on GNOME 50.1 and 51.0 (run 50434062397, 2026-12-18): both layers show, no shader fails to compile or link, no Electric Dreams errors in the log, and it tears down and comes back when disabled and re-enabled while it shows. So the GNOME 51 shader path compiles and runs; what it draws there hasn't been seen (headless, software rendering), and it hasn't been tried on a GNOME 51 desktop. Not yet tested by hand: disabling while it shows, locking, hot-plug, the clock format and reduced-motion settings, CPU and GPU use (tests 9 to 12 and 17 to 22) |
+| Lint and rules check | ESLint (GNOME's configuration) passes on the repository, and `tools/check-rules.sh` passes; each of its six rules fails as intended on a copy with one break each (2026-12-18). Both pass in CI since run 50434062397 (2026-12-18) |
 | Design study `design/clock-over-aurora.html` | Runs in a browser with no console errors (2026-12-18). Worst contrast over the shader with the chosen settings, two runs with different window sizes and random fields, each over one loop of the four themes: time 5.5:1 and 7.4:1; date at 85 % opacity 4.75:1 and 5.7:1, at 90 % (chosen) 6.2:1 (second run only). 36 points sampled under each line per step; thin strokes and anti-aliasing aren't modelled |
 | Design study `design/spanning.html` | Runs in a browser with no console errors (2026-12-18). Checked by eye in Claude's browser pane: all seven layouts, span and per-monitor modes, both field layouts, and unplugging a monitor with the fade. The Clock's area, size and speed figures in its panel come from the same arithmetic the extension will use; not yet unit-tested |
-| Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's new checks (both layers, shader errors), haven't run yet |
-| `tools/check-version.sh` | Passes on the repo at 0.2.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
+| Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's checks for both layers and shader errors, first ran in run 50434062397 (2026-12-18), and all six jobs passed |
+| `tools/check-version.sh` | Passes on the repo at 0.2.0 and 0.3.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes |
 | `tools/install-dev.sh`, `uninstall-dev.sh` | Work on GNOME 50.1 in the real session (owner, 2026-12-17) |
 | Prototype | All 11 browser tests pass (`prototype/tests/index.html`, served over local HTTP) when the browser pane is on screen, checked 2026-12-16. The context-dispose test fails when the pane is off screen (its first frame callback doesn't come within 60 ms). Opening from `file://` not rechecked |

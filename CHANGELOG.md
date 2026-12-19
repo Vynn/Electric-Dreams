@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-18)
 
-Milestone 3, in progress: the Clock over an Aurora background. Works in a nested and a
-real GNOME 50.1 session; not yet run in CI.
+Milestone 3: the Clock over an Aurora background, the first real saver. Works in a
+nested and a real GNOME 50.1 session, and passes CI on GNOME 50.1 and 51.0.
 
 ### Added
 
@@ -27,7 +27,8 @@ real GNOME 50.1 session; not yet run in CI.
   - ESLint with GNOME's configuration, for development only.
   - CI: lint and unit test jobs. The smoke test checks both layers show, and fails if
     a shader doesn't compile.
-- Design study: `design/clock-over-aurora.html`.
+- Design studies: `design/clock-over-aurora.html`, and `design/spanning.html` for
+  milestone 4.
 
 ### Changed
 
@@ -35,6 +36,8 @@ real GNOME 50.1 session; not yet run in CI.
 - CI smoke test no longer checks the mouse pointer.
   - Headless Shell starts with the pointer hidden, so the checks proved nothing.
   - The manual checklist still covers pointer hiding.
+- Roadmap: spanning moved up from milestone 8 to 4, as the default. The hand-over,
+  backgrounds, Orbits and preferences each move one later.
 
 ## 0.2.0 (2026-12-17)
 

@@ -38,26 +38,28 @@ tried on a GNOME 51 desktop.
       GitHub, with the [CI plan](docs/plan/ci-plan.md)'s open questions settled. One
       question stays open until there are shaders: it moves to milestone 3
 
-## Milestone 3: Clock over Aurora, 0.3.0 (not released)
+## Milestone 3: Clock over Aurora, 0.3.0 (released 2026-12-18)
 
 The first real saver: the Clock as the prototype designed it, over an Aurora
 background, with no settings yet. Decided on 2026-12-18, with a design study
 (`design/clock-over-aurora.html`). Code written 2026-12-18. Works and looks as designed
 in a nested and a real GNOME 50.1 session (2026-12-18): installs, enables, shows, and
-closes on input. The edge cases (disabling while it shows, locking, hot-plug, clock
-format, reduced motion) aren't tested yet, and it hasn't run in CI.
+closes on input. The CI smoke test passes on GNOME 50.1 and 51.0 (2026-12-18). Not yet
+tested by hand: disabling while it shows, locking, hot-plug, clock format, reduced
+motion; not yet seen on a GNOME 51 desktop.
 
 - [x] Registry, context, timebase, track and scene, ported from the prototype, with
       layers (a background, a face) and room for more of each
 - [x] Unit tests under plain `gjs`
-- [ ] Lint (ESLint with GNOME's configuration), unit tests and a rules check in CI
-- [ ] Shader path in `compat.js` for GNOME 50 and 51 (works on 50.1; 51 not yet run)
+- [x] Lint (ESLint with GNOME's configuration), unit tests and a rules check in CI
+- [x] Shader path in `compat.js` for GNOME 50 and 51 (draws on 50.1; on 51 it runs
+      in CI without errors, not yet seen)
 - [x] Aurora background: colours blending slowly through four themes, 55 % brightness,
       30 frames a second
 - [x] Clock face: as designed, with a dark shade behind it and its tint from the
       background
 - [ ] Reduced motion: slower, never still (built, not yet tested)
-- [ ] CI: shaders compile on 50 and 51. Whether they draw correctly with software
+- [x] CI: shaders compile on 50 and 51. Whether they draw correctly with software
       rendering is the open question from the CI plan; until then, checked by hand
 
 ## Milestone 4: Spanning, 0.4.0 (not released)

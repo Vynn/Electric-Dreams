@@ -5,15 +5,15 @@ covers every monitor with slow, animated modules (a clock, a drifting colour fie
 disc of turning rings) and gets out of the way on any key, click or pointer movement.
 After a set run time it hands over to GNOME's own screen blanking and lock.
 
-**Status:** pre-release. Current version: 0.2.0, the skeleton (milestone 2). It has
-passed every manual test on GNOME 50.1 and an automated test on GNOME 50.1 and 51.0.
-It shows a plain dark field on every monitor, with no animation yet, and hides the
-pointer. It runs until you touch the keyboard or mouse: there is no time limit, so while
-it shows, GNOME doesn't blank the screen.
+**Status:** pre-release. Current version: 0.3.0, the Clock over an Aurora background
+(milestone 3). On every monitor it shows a large clock drifting over a slowly moving,
+colour-blending background, and hides the pointer. It runs until you touch the keyboard
+or mouse: there is no time limit, so while it shows, GNOME doesn't blank the screen.
 
-The code on `main` is ahead of that release: it shows a large clock drifting over a
-slowly moving, colour-blending background (milestone 3). It works in a nested and a real
-GNOME 50.1 session; it hasn't run in CI or on GNOME 51 yet.
+It works in a nested and a real GNOME 50.1 session, and passes an automated test on
+GNOME 50.1 and 51.0. It hasn't been seen on a GNOME 51 desktop yet, and some manual
+tests (disabling while it shows, locking, hot-plug, the clock format, reduced motion)
+haven't been run.
 
 ## Supported GNOME versions
 
