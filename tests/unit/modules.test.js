@@ -9,7 +9,10 @@ import {test, ok, equal, same, near} from './harness.js';
 import {THEMES, THEME_SECONDS, themeColors, colorsAt, paletteAt, hexToRgb} from '../../extension/modules/aurora/palettes.js';
 import {makeField, blobAt, blobsOn, TURN_SECONDS} from '../../extension/modules/aurora/field.js';
 import {DECLARATIONS, CODE, UNIFORMS} from '../../extension/modules/aurora/shader.js';
-import {timeText, faceFont, driftRange, drift, hueOf, hsl, inks} from '../../extension/modules/clock/logic.js';
+import {
+    timeText, faceFont, swing, driftPlan, faceAt, slideAt, colonOpacity, COLON_DIM, COLON_BRIGHT, MARGIN,
+    hueOf, hsl, inks,
+} from '../../extension/modules/clock/logic.js';
 import {mulberry32} from '../../extension/lib/timebase.js';
 
 /* ---------- Aurora: palettes ---------- */
@@ -55,16 +58,51 @@ test('aurora: blobs pass through their waypoints and loop', () => {
     same(blobAt(blob, 60), blobAt(blob, 0));
 });
 
+const still = (x, y) => ({wp: [{x, y, s: 1}, {x, y, s: 1}, {x, y, s: 1}], size: 100, dur: 60, phase: 0});
+
 test('aurora: on a monitor, positions are in its pixels and the field turns', () => {
-    const blob = {wp: [{x: 10, y: 0, s: 1}, {x: 10, y: 0, s: 1}, {x: 10, y: 0, s: 1}], size: 100, dur: 60, phase: 0};
-    const canvas = {width: 2000, height: 1000};
+    const blob = still(10, 0);
+    const canvas = {width: 1600, height: 900}; // 16:9: hundredths of the width, 16 px
     const [[x, y, r]] = blobsOn([blob], 0, canvas, {x: 0, y: 0});
-    same([x, y, r], [1000 + 10 * 20, 500, 50 * 20]);
-    const [[x2]] = blobsOn([blob], 0, canvas, {x: 1000, y: 0});
-    equal(x2, 200, 'offset by the monitor\'s place in the canvas');
+    same([x, y, r], [800 + 10 * 16, 450, 50 * 16]);
+    const [[x2]] = blobsOn([blob], 0, canvas, {x: 800, y: 0});
+    equal(x2, 160, 'offset by the monitor\'s place in the canvas');
     const [[x3, y3]] = blobsOn([blob], TURN_SECONDS / 4, canvas, {x: 0, y: 0});
-    near(x3, 1000, 1e-9, 'a quarter turn');
-    near(y3, 700, 1e-9);
+    near(x3, 800, 1e-9, 'a quarter turn');
+    near(y3, 610, 1e-9);
+});
+
+test('aurora: the spread field matches milestone 3 on one monitor up to 16:9', () => {
+    const field = makeField(mulberry32(3));
+    // Milestone 3 sized everything in hundredths of the longer side.
+    const before = (canvas, t) => {
+        const unit = Math.max(canvas.width, canvas.height) / 100;
+        return field.map(b => {
+            const at = blobAt(b, t);
+            const turn = (t / TURN_SECONDS) * Math.PI * 2;
+            const x = at.x * Math.cos(turn) - at.y * Math.sin(turn);
+            const y = at.x * Math.sin(turn) + at.y * Math.cos(turn);
+            return [canvas.width / 2 + x * unit, canvas.height / 2 + y * unit, (b.size / 2) * at.s * unit];
+        });
+    };
+    for (const canvas of [{width: 1920, height: 1080}, {width: 1080, height: 1920}, {width: 1280, height: 1024}]) {
+        const now = blobsOn(field, 37, canvas, {x: 0, y: 0});
+        before(canvas, 37).forEach((b, i) => b.forEach((v, k) => near(now[i][k], v, 1e-9,
+            `${canvas.width}x${canvas.height} blob ${i}`)));
+    }
+});
+
+test('aurora: across two monitors the blobs keep a monitor\'s size, spread out, and line up', () => {
+    const blob = still(10, 5);
+    const wide = {width: 3840, height: 1080};
+    const [[x, y, r]] = blobsOn([blob], 0, wide, {x: 0, y: 0});
+    const [[, y1, r1]] = blobsOn([blob], 0, {width: 1920, height: 1080}, {x: 0, y: 0});
+    equal(r, r1, 'the same size as on one monitor');
+    equal(y, y1, 'and the same height');
+    near(x, 1920 + 10 * 38.4, 1e-9, 'side to side in hundredths of the width');
+    const [[xRight, yRight]] = blobsOn([blob], 0, wide, {x: 1920, y: 0});
+    near(xRight, x - 1920, 1e-9, 'the right monitor sees the same blob, shifted by its place');
+    equal(yRight, y);
 });
 
 /* ---------- Aurora: shader ---------- */
@@ -78,7 +116,7 @@ test('aurora: the shader declares every uniform module.js sets', () => {
 });
 
 test('aurora: the design study runs the same shader', () => {
-    const file = Gio.File.new_for_path('design/clock-over-aurora.html');
+    const file = Gio.File.new_for_path('design/spanning.html');
     const [, bytes] = file.load_contents(null);
     const study = new TextDecoder().decode(bytes);
     ok(study.includes(`const AURORA_DECLARATIONS = \`${DECLARATIONS}\`;`), 'declarations match');
@@ -94,21 +132,68 @@ test('clock: digits on 24- and 12-hour clocks', () => {
     same(timeText(21, 7, true), {hours: '9', minutes: '07', pm: true});
 });
 
-test('clock: face size and drift range', () => {
+test('clock: face size, from the monitor or the covered area', () => {
     equal(faceFont(1920, 1080), 281, '26 % of the height wins on 16:9');
     equal(faceFont(1080, 1920), 162, '15 % of the width wins on a portrait screen');
-    same(driftRange(1000, 500, 400, 200), {ax: 240, ay: 120});
-    same(driftRange(1000, 500, 2000, 900), {ax: 0, ay: 0}, 'never negative');
+    equal(faceFont(3840, 1080), 281, 'two side by side: as on one');
 });
 
-test('clock: the drift stays in range and swings back', () => {
-    for (let t = 0; t < 400; t += 0.7) {
-        const p = drift(t, 300, 100);
-        ok(Math.abs(p.x) <= 300 + 1e-9 && Math.abs(p.y) <= 100 + 1e-9, `in range at ${t}`);
+const one = {x: 0, y: 0, width: 1920, height: 1080};
+const centre = r => ({x: r.x + r.width / 2, y: r.y + r.height / 2});
+
+test('clock: on one monitor the face starts in the middle and stays in range', () => {
+    const plan = driftPlan(one, 800, 400, centre(one));
+    near(plan.ax, (1920 * (1 - 2 * MARGIN) - 800) / 2, 1e-9);
+    near(plan.ay, (1080 * (1 - 2 * MARGIN) - 400) / 2, 1e-9);
+    equal(plan.px, 97, 'one 16:9 monitor: the prototype\'s period');
+    same(faceAt(plan, 0), {x: 960 - 400, y: 540 - 200});
+    for (let t = 0; t < 600; t += 0.37) {
+        const at = faceAt(plan, t);
+        ok(Number.isInteger(at.x) && Number.isInteger(at.y), `whole pixels at ${t}`);
+        ok(at.x >= Math.floor(960 - plan.ax - 400) && at.x <= Math.ceil(960 + plan.ax - 400), `x in range at ${t}`);
+        ok(at.y >= Math.floor(540 - plan.ay - 200) && at.y <= Math.ceil(540 + plan.ay - 200), `y in range at ${t}`);
     }
-    same(drift(0, 300, 100), {x: -300, y: -100});
-    near(drift(97, 300, 100).x, 300, 1e-9);
-    near(drift(194, 300, 100).x, -300, 1e-9);
+});
+
+test('clock: across a wide area it keeps one monitor\'s speed and starts on the primary', () => {
+    const area = {x: 0, y: 0, width: 3840, height: 1080};
+    const right = {x: 1920, y: 0, width: 1920, height: 1080};
+    const plan = driftPlan(area, 800, 400, centre(right));
+    const ref = driftPlan(one, 800, 400, centre(one));
+    ok(plan.px > 97, 'a longer period side to side');
+    near(plan.ax / plan.px, ref.ax / ref.px, 1e-9, 'the same top speed');
+    equal(plan.py, ref.py, 'up and down as before');
+    same(faceAt(plan, 0), {x: 2880 - 400, y: 540 - 200}, 'centred on the primary monitor');
+    ok(faceAt(plan, 5).x > faceAt(plan, 0).x, 'and moving on from there');
+    // A start outside the range is brought in to its edge.
+    const edge = driftPlan(area, 800, 400, {x: 99999, y: -99999});
+    near(faceAt(edge, 0).x, Math.round(1920 + plan.ax - 400), 0.5);
+    near(faceAt(edge, 0).y, Math.round(540 - plan.ay - 200), 0.5);
+    near(swing(plan.tx, plan.px), (2880 - 1920 + plan.ax) / (2 * plan.ax), 1e-9);
+});
+
+test('clock: a digit slides in from below over 0.7 s; slower and without the slide when reduced', () => {
+    const start = slideAt(0, 100, false);
+    same(start, {done: false, inOpacity: 0, inY: 60, outOpacity: 255, outY: 0}, 'begins below');
+    const mid = slideAt(350, 100, false);
+    ok(mid.inOpacity > 200 && mid.inY < 10, 'ease-out: most of the way at half time');
+    same(slideAt(700, 100, false), {done: true, inOpacity: 255, inY: 0, outOpacity: 0, outY: -60});
+    for (let ms = 0; ms <= 700; ms += 7) {
+        const s = slideAt(ms, 100, false);
+        ok(Number.isInteger(s.inY) && Number.isInteger(s.outY), 'whole pixels');
+    }
+    const reduced = slideAt(700, 100, true);
+    equal(reduced.done, false, 'twice as long');
+    equal(reduced.inY, 0, 'no slide');
+    equal(slideAt(1400, 100, true).done, true);
+});
+
+test('clock: the colon breathes between 35 % and 85 %, two seconds each way', () => {
+    equal(colonOpacity(0), COLON_DIM);
+    equal(colonOpacity(2), COLON_BRIGHT);
+    equal(colonOpacity(4), COLON_DIM);
+    for (let t = 0; t < 10; t += 0.13)
+        ok(colonOpacity(t) >= COLON_DIM && colonOpacity(t) <= COLON_BRIGHT);
 });
 
 test('clock: colours from the background\'s hue', () => {

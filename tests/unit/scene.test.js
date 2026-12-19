@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Track and scene: modules shown on every monitor, cross-fades, cycling, hot-plug,
-// failures, and nothing left behind.
+// spanning, failures, and nothing left behind.
 
 import {test, ok, equal, same} from './harness.js';
 import {FakeActor, FakeHost} from './fake-host.js';
@@ -26,7 +26,7 @@ function recorder(id, kind, log) {
     };
 }
 
-function setup({monitors = 2, layers, modules, motion} = {}) {
+function setup({monitors = 2, layers, modules, motion, mode} = {}) {
     const host = new FakeHost();
     const log = [];
     const registry = new Registry();
@@ -38,6 +38,7 @@ function setup({monitors = 2, layers, modules, motion} = {}) {
         host,
         timebase: new Timebase({now: () => host.now(), seed: 1}),
         motion: motion ?? {reduced: false, speed: 1},
+        mode,
         layers: layers ?? [
             {kind: 'background', ids: ['sky', 'sea'], cycleSeconds: 0},
             {kind: 'face', ids: ['time'], cycleSeconds: 0},
@@ -48,7 +49,7 @@ function setup({monitors = 2, layers, modules, motion} = {}) {
     const makeMonitors = n => Array.from({length: n}, (_, i) => {
         const actor = new FakeActor(`monitor-${i}`);
         stage.add_child(actor);
-        return {actor, x: i * 1920, y: 0, width: 1920, height: 1080, monitor: i};
+        return {actor, x: i * 1920, y: 0, width: 1920, height: 1080, monitor: i, primary: i === 1};
     });
     return {host, log, registry, scene, errors, makeMonitors, mons: makeMonitors(monitors)};
 }
@@ -67,18 +68,60 @@ test('scene: starts the first background and face on every monitor, background b
     equal(host.live.layers, 8, 'two slots and two module layers per monitor');
 });
 
-test('scene: modules get the monitor and its place in the canvas', () => {
+test('scene: modules get the monitor, its place in the canvas, the covered area and the primary', () => {
     const {scene, mons, registry} = setup({modules: []});
     const seen = [];
     registry.register({
         id: 'probe', kind: 'background', name: 'probe',
         start(_ctx, surface) {
             seen.push([surface.monitor, surface.width, surface.canvas.x, surface.canvas.width]);
+            same(surface.area, {x: 0, y: 0, width: 3840, height: 1080});
+            same(surface.primary, {x: 1920, y: 0, width: 1920, height: 1080});
         },
     });
+    // Monitors whose box doesn't start at 0: everything comes in canvas coordinates.
+    for (const m of mons)
+        m.x -= 1920;
     scene.setSurfaces(mons);
     scene.tracks[0].show('probe', {fade: false});
     same(seen, [[0, 1920, 0, 3840], [1, 1920, 1920, 3840]]);
+});
+
+test('track: a spanning scene spans the modules that can; copies share one object', () => {
+    const {scene, mons, registry} = setup({modules: []});
+    const seen = [];
+    const probe = (id, modes) => registry.register({
+        id, kind: 'background', name: id, modes,
+        start(_ctx, surface) {
+            seen.push([id, surface.mode, surface.shared]);
+        },
+    });
+    probe('spans', ['per-monitor', 'span']);
+    probe('own', undefined);
+    scene.setSurfaces(mons);
+    scene.tracks[0].show('spans', {fade: false});
+    scene.tracks[0].show('own', {fade: false});
+    same(seen.map(([id, mode]) => `${id} ${mode}`),
+        ['spans span', 'spans span', 'own per-monitor', 'own per-monitor']);
+    ok(seen[0][2] === seen[1][2], 'one shared object for both copies');
+    ok(seen[0][2] !== seen[2][2], 'another for another module');
+    seen.length = 0;
+    scene.setSurfaces(mons);
+    ok(seen.length === 2 && seen[0][2] === seen[1][2], 'a new one after a hot-plug');
+});
+
+test('scene: per-monitor mode keeps every module to its own monitor', () => {
+    const {scene, mons, registry} = setup({modules: [], mode: 'per-monitor'});
+    const modes = [];
+    registry.register({
+        id: 'spans', kind: 'background', name: 'spans', modes: ['per-monitor', 'span'],
+        start(_ctx, surface) {
+            modes.push(surface.mode);
+        },
+    });
+    scene.setSurfaces(mons);
+    scene.tracks[0].show('spans', {fade: false});
+    same(modes, ['per-monitor', 'per-monitor']);
 });
 
 test('track: cross-fades, then the old module is gone', () => {
@@ -177,7 +220,33 @@ test('scene: hot-plug restarts the modules on the new monitors', () => {
     ok(log.includes('stop sky 0') && log.includes('stop sea 1'), 'old copies stopped');
     ok(log.includes('start sea 2') && log.includes('start time 2'), 'started on the new monitor');
     equal(host.live.layers, 12, 'two slots and two layers on each of three monitors');
-    equal(three[0].actor.children[0].children[0].opacity, 255, 'no fade after hot-plug');
+});
+
+test('scene: after a hot-plug the picture fades back in; not when it first shows', () => {
+    const {scene, mons, makeMonitors, host} = setup();
+    scene.setSurfaces(mons);
+    scene.start();
+    for (const m of mons)
+        ok(m.actor.children.every(slot => slot.opacity === 255), 'the overlay fades in the first time');
+    equal(host.fades.length, 0);
+    const three = makeMonitors(3);
+    scene.clearSurfaces();
+    scene.setSurfaces(three);
+    const slots = three.flatMap(m => m.actor.children);
+    equal(slots.length, 6);
+    ok(slots.every(slot => slot.opacity === 0), 'every slot starts clear');
+    ok(host.fades.length === 6 && host.fades.every(f => f.opacity === 255 && f.ms === 1200), 'and fades in over 1.2 s');
+    equal(three[0].actor.children[0].children[0].opacity, 255, 'the modules themselves show at once');
+    host.advance(1300);
+    ok(slots.every(slot => slot.opacity === 255));
+});
+
+test('scene: with reduced motion the fade back in takes twice as long', () => {
+    const {scene, mons, host} = setup({motion: {reduced: true, speed: 0.4}});
+    scene.setSurfaces(mons);
+    scene.start();
+    scene.setSurfaces(mons);
+    ok(host.fades.length === 4 && host.fades.every(f => f.ms === 2400));
 });
 
 test('scene: destroy leaves nothing behind', () => {

@@ -8,8 +8,8 @@
 //   kind     'background' (fills the monitor) or 'face' (drawn over a background)
 //   name     shown to people (in preferences, later)
 //   blurb    optional, one line
-//   modes    optional: the display modes it supports, 'per-monitor' (the default) and
-//            'span' (one picture across all monitors, milestone 4)
+//   modes    optional: the display modes it can draw in, 'per-monitor' (the default)
+//            and 'span' (its part of one picture across all monitors; see scene.js)
 //   start(ctx, surface)  draws it on one monitor (see track.js for the surface)
 //   stop(ctx, surface)   optional; whatever it made through ctx goes anyway
 

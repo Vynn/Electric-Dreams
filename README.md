@@ -15,6 +15,10 @@ GNOME 50.1 and 51.0. It hasn't been seen on a GNOME 51 desktop yet, and some man
 tests (disabling while it shows, locking, hot-plug, the clock format, reduced motion)
 haven't been run.
 
+The code on `main` is ahead of that release: one picture across all monitors, with the
+Clock drifting over the seams (milestone 4). It's built, unit-tested and tried in a
+nested session with three monitors, but hasn't been tried on a desktop or in CI yet.
+
 ## Supported GNOME versions
 
 GNOME Shell 50 (Ubuntu 26.04 LTS) and 51, on Wayland. GNOME 50 is tested by hand on a

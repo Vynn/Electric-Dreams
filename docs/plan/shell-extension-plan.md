@@ -147,7 +147,7 @@ arithmetic import nothing from Shell, so the unit tests run them under plain `gj
   `translation-y`; a hairline eased on `scale-x` over each minute; the group drifts on
   a Lissajous path, moved each frame. Per monitor in milestone 3; from milestone 4 one
   Clock drifts across all monitors by default, inside the largest rectangle they fully
-  cover (decision 8). Over a background it has a dark
+  cover, moving as one rigid piece (decision 8). Over a background it has a dark
   radial shade behind it and takes its tint from the background's accent colour, and
   the date is at 90 % opacity (design study, 2026-12-18).
 - **Aurora (a background):** one fragment shader drawing the ground, five soft blobs
@@ -212,7 +212,10 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
    vignette lie across the whole span; the Clock drifts at one monitor's speed, so a
    wider area takes longer to cross; and it starts on the primary monitor. Where the
    largest covered area is taller than wide (a laptop under an ultrawide, say), the
-   Clock drifts up and down through it; that rule stays as it is.
+   Clock drifts up and down through it; that rule stays as it is. The Clock moves as
+   one rigid piece (owner, 2026-12-18): in whole pixels, with one drift plan and one
+   measurement shared by every monitor's copy, and its slides, hairline and colon
+   worked out from the time on every frame, so its halves stay together at a seam.
 9. **Rain in milestone 4 (2026-12-18):** the second background, rain on a window,
    joins milestone 4 with spanning, and is released with it in 0.4.0. Spanning is built
    first, so the Rain spans from the start. Until preferences, the background

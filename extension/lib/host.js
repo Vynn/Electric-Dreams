@@ -9,7 +9,9 @@
 //   g_get_monotonic_time.
 // - Mutter 50.0 and 51.0: ClutterTimeline's actor, duration and repeat-count
 //   properties and new-frame signal. With an actor, a timeline runs on that actor's
-//   frame clock, so frame callbacks follow its monitor.
+//   frame clock, so frame callbacks follow its monitor. ClutterActor's destroy signal
+//   runs its handlers before the class handler that destroys the children
+//   (G_SIGNAL_RUN_CLEANUP, clutter_actor_real_destroy).
 // - GNOME Shell 50.0 and 51.0 (js/ui/environment.js, js/misc/animationUtils.js):
 //   actor.ease() makes every duration 0 when animations are turned off, unless it is
 //   given animationRequired: true. The saver always passes it, and slows down instead.
@@ -67,13 +69,27 @@ export function createHost() {
         },
 
         // Calls fn on every frame of the monitor the actor is on. Returns a stop function.
+        // It also stops by itself when the actor is destroyed first. When Shell exits with
+        // the saver showing, the actors go while the modules are still running, and the
+        // timeline went on calling fn on actors that were gone (seen in a nested session,
+        // 2026-12-19). The actor's destroy handlers run before its children are destroyed.
         frames(actor, fn) {
             const timeline = new Clutter.Timeline({actor, duration: 1000, repeat_count: -1});
-            const id = timeline.connect('new-frame', () => fn());
+            const frameId = timeline.connect('new-frame', () => fn());
+            let stopped = false;
+            const stop = () => {
+                if (stopped)
+                    return;
+                stopped = true;
+                timeline.disconnect(frameId);
+                timeline.stop();
+            };
+            const destroyId = actor.connect('destroy', stop);
             timeline.start();
             return () => {
-                timeline.disconnect(id);
-                timeline.stop();
+                if (!stopped)
+                    actor.disconnect(destroyId); // still alive: leave nothing on it
+                stop();
             };
         },
     };

@@ -68,7 +68,9 @@ motion; not yet seen on a GNOME 51 desktop.
 All monitors show one picture by default, instead of a copy on each, and a second
 background joins the Aurora: rain on a window. Spanning was decided on 2026-12-18, with
 the details settled the same day in a design study; rain joined the milestone the same
-day. Spanning is built first, so the Rain spans from the start.
+day. Spanning is built first, so the Rain spans from the start. Spanning was built and
+unit-tested on 2026-12-18, and looks right in a nested session with three monitors
+(2026-12-19); it hasn't been tried on a desktop or in CI yet.
 
 - [x] Design study: the span over several monitor layouts, including mixed sizes
 - [ ] Span by default: one Aurora field across all monitors, one Clock drifting across

@@ -10,6 +10,24 @@
 // background's colours, and the date at 90 % opacity (62 % in the prototype) so it
 // stays at 4.5:1 or more over the Aurora.
 //
+// Spanning (design/spanning.html and decision 8, 2026-12-18): one Clock across all
+// monitors, drifting in the largest area they fully cover, starting on the primary
+// monitor, at one monitor's speed. Each monitor's copy builds the whole face and places
+// it in the shared canvas, so it shows its own part, clipped at its edge. Per monitor,
+// the area is the monitor and it starts at its centre.
+//
+// The face moves as one rigid piece, and every copy draws the same thing at the same
+// moment (owner, 2026-12-18):
+// - Only the group moves, by translation, in whole pixels (faceAt in logic.js).
+// - The drift plan is worked out once per layout from the face's widest box, so a digit
+//   changing never makes the path jump or change speed.
+// - The copies share one plan and one measurement of the face (surface.shared), so a
+//   monitor with different scaling can't measure the face a pixel differently.
+// - The slides, the hairline and the colon are worked out each frame from the clock on
+//   the wall and the shared time, not run as separate animations per copy, so a digit
+//   crossing a seam stays in one piece. Two monitors draw at their own moments, so the
+//   halves can differ by one frame's movement at most.
+//
 // Checked in GNOME 50.0 and 51.0: St.BoxLayout's orientation property (51 removed
 // `vertical`); St CSS font-weight, margins and radial background gradients; Clutter
 // pivot-point, translation, scale and clip-to-allocation; GSettings
@@ -21,26 +39,29 @@ import GLib from 'gi://GLib';
 import Graphene from 'gi://Graphene';
 import St from 'gi://St';
 
-import {timeText, faceFont, driftRange, drift, hueOf, inks} from './logic.js';
+import {timeText, faceFont, driftPlan, faceAt, slideAt, colonOpacity, COLON_DIM, hueOf, inks} from './logic.js';
 
-const FPS = 30;
-const SLIDE_MS = 700;
+const FPS = 30; // the drift, the colon and the hairline; slides run at the monitor's rate
+const SLACK = 0.004; // as in context/frame.js: keeps 60 Hz at 30 calls a second
 const DATE_OPACITY = 230; // 90 %
 const AMPM_OPACITY = 153; // 60 %
 const BAR_OPACITY = 140; // 55 %
-const COLON_DIM = 89; // the colon breathes between 35 % and 85 %
-const COLON_BRIGHT = 217;
 const DEFAULT_HUE = 30; // until the background shares a colour
+const DIGIT_SLOT = 0.6; // em
+const COLON_SLOT = 0.32; // em
+
+const centreOf = r => ({x: r.x + r.width / 2, y: r.y + r.height / 2});
 
 export default {
     id: 'clock',
     kind: 'face',
     name: 'Clock',
     blurb: 'The time, drifting slowly so nothing burns in',
+    modes: ['per-monitor', 'span'],
 
     start(ctx, surface) {
-        // Everything it makes is under surface.actor, and every timer and signal goes
-        // through ctx, so there is nothing to keep or stop here.
+        // Everything it makes is under surface.actor, and every frame callback and signal
+        // goes through ctx, so there is nothing to keep or stop here.
         new ClockFace(ctx, surface);
     },
 };
@@ -49,40 +70,42 @@ class ClockFace {
     constructor(ctx, surface) {
         this._ctx = ctx;
         this._surface = surface;
-        this._em = faceFont(surface.width, surface.height);
+        this._shared = surface.shared ?? {};
+
+        // Everything below is in canvas coordinates; this monitor shows the part of the
+        // canvas at its place.
+        this._place = {x: surface.canvas.x, y: surface.canvas.y};
+        const own = {...this._place, width: surface.width, height: surface.height};
+        const span = surface.mode === 'span';
+        this._area = span ? surface.area : own;
+        this._startAt = centreOf(span ? surface.primary : own);
+        this._em = faceFont(this._area.width, this._area.height);
+
         this._hue = null;
-        this._lastMinute = -1;
-        this._digits = new Map(); // slot -> the digit label showing in it
+        this._minute = null; // the minute showing, so a change is seen once
+        this._slides = []; // {old, digit}: digits changing this minute
+        this._lastFrame = null;
 
         this._settings = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._twelve = this._settings.get_string('clock-format') === '12h';
         ctx.on(this._settings, 'changed::clock-format', () => {
             this._twelve = this._settings.get_string('clock-format') === '12h';
-            this._tick(false);
-            this._measure();
+            this._minute = null; // shows the new format at once, without a slide
+            this._frame(true);
         });
 
         this._build();
         this._tint(ctx.theme.get('accent'));
         ctx.theme.watch(values => this._tint(values.accent));
 
-        this._tick(false);
-        this._measure();
-        ctx.frame((_dt, t) => this._drift(t), {fps: FPS});
-
-        // Tick on the second.
-        const ms = 1000 - Math.floor(GLib.DateTime.new_now_local().get_microsecond() / 1000);
-        ctx.after(ms + 5, () => {
-            this._tick(true);
-            ctx.every(1000, () => this._tick(true));
-        });
+        this._frame(true);
+        ctx.frame(() => this._frame(false));
     }
 
     _build() {
         const em = this._em;
-        const ctx = this._ctx;
 
-        // The group drifts; it holds the shade and the face.
+        // The group moves; it holds the shade and the face, which never move in it.
         this._group = new St.Widget();
         // A dark radial shade behind the face. St draws a radial gradient as a circle as
         // wide as the actor's shorter side, so it's square here and stretched by scale_x.
@@ -103,9 +126,10 @@ class ClockFace {
         const row = new St.BoxLayout({x_align: Clutter.ActorAlign.CENTER});
         this._hours = new St.BoxLayout();
         this._minutes = new St.BoxLayout();
-        const colonSlot = this._slot(0.32);
+        const colonSlot = this._slot(COLON_SLOT);
         this._colon = this._label(':');
-        this._colon.translation_y = -0.06 * em;
+        this._colon.translation_y = Math.round(-0.06 * em);
+        this._colon.opacity = COLON_DIM;
         colonSlot.add_child(this._colon);
         this._ampm = this._label('', `font-size: ${Math.round(0.16 * em)}px; font-weight: 400; ` +
             `margin-top: ${Math.round(0.144 * em)}px; margin-left: ${Math.round(0.056 * em)}px;`);
@@ -138,16 +162,6 @@ class ClockFace {
         this._date.x_align = Clutter.ActorAlign.CENTER;
         this._date.opacity = DATE_OPACITY;
         this._face.add_child(this._date);
-
-        // The colon breathes, as in the prototype.
-        this._colon.opacity = COLON_DIM;
-        ctx.ease(this._colon, {
-            opacity: COLON_BRIGHT,
-            duration: 2000 / ctx.motion.speed,
-            mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
-            repeatCount: -1,
-            autoReverse: true,
-        });
     }
 
     _label(text, style = '') {
@@ -169,101 +183,143 @@ class ClockFace {
         });
     }
 
-    // Sets a group of digit slots to text; animated digits slide up and fade.
+    // Every frame of this monitor: 30 a second, or every frame while digits slide.
+    _frame(force) {
+        const t = this._ctx.time();
+        if (!force && !this._slides.length && this._lastFrame !== null &&
+            t - this._lastFrame < 1 / FPS - SLACK)
+            return;
+        this._lastFrame = t;
+
+        const now = GLib.DateTime.new_now_local();
+        const msIntoMinute = now.get_second() * 1000 + Math.floor(now.get_microsecond() / 1000);
+        const minute = now.get_hour() * 60 + now.get_minute();
+        if (minute !== this._minute) {
+            // A changed digit slides; at the first showing it doesn't, and a change seen
+            // late (after a stall) finishes at once.
+            const animate = this._minute !== null;
+            this._minute = minute;
+            this._show(now, animate);
+        }
+
+        const speed = this._ctx.motion.speed;
+        this._slideStep(msIntoMinute);
+        this._colon.opacity = colonOpacity(t * speed);
+        this._bar.scale_x = msIntoMinute / 60000;
+
+        const at = faceAt(this._plan, t * speed);
+        this._group.translation_x = at.x - this._place.x;
+        this._group.translation_y = at.y - this._place.y;
+    }
+
+    // The time, date and am/pm for this minute; then the face's size and the plan.
+    _show(now, animate) {
+        this._finishSlides();
+        const text = timeText(now.get_hour(), now.get_minute(), this._twelve);
+        this._setDigits(this._hours, text.hours, animate);
+        this._setDigits(this._minutes, text.minutes, animate);
+        this._ampm.visible = this._twelve;
+        this._ampm.text = this._twelve ? now.format('%p') : '';
+        this._date.text = now.format('%A, %B %-d');
+        this._measure(text);
+    }
+
+    // Sets a group of digit slots to text. An animated change keeps the old digit until
+    // its slide is done (_slideStep).
     _setDigits(box, text, animate) {
         const slots = box.get_children();
         if (slots.length !== text.length) {
-            for (const slot of slots)
-                this._digits.delete(slot);
+            // 9:59 to 10:00 on a 12-hour clock: a new slot, no slide.
             box.destroy_all_children();
             for (const ch of text) {
-                const slot = this._slot(0.6);
-                const digit = this._label(ch);
-                this._digits.set(slot, digit);
-                slot.add_child(digit);
+                const slot = this._slot(DIGIT_SLOT);
+                slot.add_child(this._label(ch));
                 box.add_child(slot);
             }
             return;
         }
         [...text].forEach((ch, i) => {
             const slot = slots[i];
-            const old = this._digits.get(slot);
+            const old = slot.get_last_child();
             if (old.text === ch)
                 return;
             const digit = this._label(ch);
-            this._digits.set(slot, digit);
             slot.add_child(digit);
             if (!animate) {
                 old.destroy();
                 return;
             }
-            // Reduced motion: a slower fade, no slide.
-            const reduced = this._ctx.motion.reduced;
-            const shift = reduced ? 0 : 0.6 * this._em;
-            const duration = reduced ? SLIDE_MS * 2 : SLIDE_MS;
-            const mode = Clutter.AnimationMode.EASE_OUT_QUART;
             digit.opacity = 0;
-            digit.translation_y = shift;
-            this._ctx.ease(digit, {opacity: 255, translation_y: 0, duration, mode});
-            this._ctx.ease(old, {
-                opacity: 0,
-                translation_y: -shift,
-                duration,
-                mode,
-                onComplete: () => old.destroy(),
-            });
+            this._slides.push({old, digit});
         });
     }
 
-    _tick(animate) {
-        const now = GLib.DateTime.new_now_local();
-        const minute = now.get_minute();
-        const text = timeText(now.get_hour(), minute, this._twelve);
-        this._setDigits(this._hours, text.hours, animate);
-        this._setDigits(this._minutes, text.minutes, animate);
-        this._ampm.visible = this._twelve;
-        this._ampm.text = this._twelve ? now.format('%p') : '';
-
-        if (minute !== this._lastMinute) {
-            this._lastMinute = minute;
-            this._date.text = now.format('%A, %B %-d');
-            // The hairline fills over the minute, from wherever the minute has got to.
-            const into = now.get_second() + now.get_microsecond() / 1e6;
-            this._bar.remove_all_transitions();
-            this._bar.scale_x = into / 60;
-            this._ctx.ease(this._bar, {
-                scale_x: 1,
-                duration: Math.max(1, (60 - into) * 1000),
-                mode: Clutter.AnimationMode.LINEAR,
-            });
-            this._measure(); // 9:59 to 10:00 adds a digit
+    _slideStep(msIntoMinute) {
+        if (!this._slides.length)
+            return;
+        const s = slideAt(msIntoMinute, this._em, this._ctx.motion.reduced);
+        for (const {old, digit} of this._slides) {
+            digit.opacity = s.inOpacity;
+            digit.translation_y = s.inY;
+            old.opacity = s.outOpacity;
+            old.translation_y = s.outY;
         }
+        if (s.done)
+            this._finishSlides();
     }
 
-    // Centres the face, sizes the shade to it, and works out the drift range.
-    _measure() {
-        const [, , faceWidth, faceHeight] = this._face.get_preferred_size();
-        const {width, height} = this._surface;
-        this._face.set_position(0, 0);
-        this._group.set_position(Math.round((width - faceWidth) / 2), Math.round((height - faceHeight) / 2));
+    _finishSlides() {
+        for (const {old, digit} of this._slides) {
+            old.destroy();
+            digit.opacity = 255;
+            digit.translation_y = 0;
+        }
+        this._slides = [];
+    }
 
-        // The prototype's shade box: 150 % of the face's width, 190 % of its height.
+    // The face's size and the drift plan, shared by every copy of this Clock. The first
+    // copy to see a text measures it; the others use that, so all of them lay the face
+    // out at the same size even where monitors scale differently. The plan comes from the
+    // face's widest box (two-digit hours), so it stays put when 9:59 becomes 10:00. Keys
+    // hold the font size and the area, so per-monitor copies, which differ, don't mix.
+    _measure(text) {
+        const shared = this._shared;
+        const a = this._area;
+        const where = `${this._em} ${a.x},${a.y},${a.width}x${a.height}`;
+
+        shared.sizes ??= new Map();
+        const key = `${where} ${text.hours}:${text.minutes} ${this._ampm.text} ${this._date.text}`;
+        let size = shared.sizes.get(key);
+        if (!size) {
+            this._face.set_size(-1, -1); // back to its natural size, to measure it
+            const [, , width, height] = this._face.get_preferred_size();
+            size = [Math.ceil(width), Math.ceil(height)];
+            shared.sizes.set(key, size);
+        }
+        const [faceWidth, faceHeight] = size;
+        this._face.set_size(faceWidth, faceHeight);
+
+        shared.plans ??= new Map();
+        const planKey = `${where} ${this._twelve}`;
+        let plan = shared.plans.get(planKey);
+        if (!plan) {
+            const missing = Math.max(0, 2 - text.hours.length) * Math.round(DIGIT_SLOT * this._em);
+            plan = driftPlan(this._area, faceWidth + missing, faceHeight, this._startAt);
+            shared.plans.set(planKey, plan);
+        }
+        this._plan = plan;
+
+        // The face sits in the middle of the plan's box, the shade in the middle of the
+        // face: the prototype's shade box, 150 % of the face's width and 190 % of its
+        // height.
+        this._face.set_position(Math.round((plan.width - faceWidth) / 2), 0);
         const shadeWidth = faceWidth * 1.5;
         const shadeHeight = faceHeight * 1.9;
         this._shade.set_size(shadeHeight, shadeHeight);
-        this._shade.set_position(Math.round((faceWidth - shadeHeight) / 2), Math.round((faceHeight - shadeHeight) / 2));
+        this._shade.set_position(
+            Math.round(this._face.x + (faceWidth - shadeHeight) / 2),
+            Math.round((faceHeight - shadeHeight) / 2));
         this._shade.scale_x = shadeWidth / shadeHeight;
-
-        this._range = driftRange(width, height, faceWidth, faceHeight);
-        this._drift(this._ctx.time());
-    }
-
-    _drift(t) {
-        if (!this._range)
-            return;
-        const {x, y} = drift(t * this._ctx.motion.speed, this._range.ax, this._range.ay);
-        this._group.translation_x = x;
-        this._group.translation_y = y;
     }
 
     // Colours follow the background's accent hue; restyled only when it has moved.

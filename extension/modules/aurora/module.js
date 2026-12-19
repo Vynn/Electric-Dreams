@@ -7,6 +7,11 @@
 // Settled in the design study (design/clock-over-aurora.html, 2026-12-18): drawn at
 // 55 % brightness so a face over it stays readable, redrawn 30 times a second, and the
 // colours always blending slowly from one theme to the next.
+//
+// Spanning (design/spanning.html, 2026-12-18): one field across all monitors. Each
+// monitor's copy draws its part of it: the same field, colours and time on every copy,
+// with the blobs, glow and vignette laid out on the canvas. Per monitor, the canvas is
+// the monitor itself.
 
 import St from 'gi://St';
 
@@ -26,6 +31,7 @@ export default {
     kind: 'background',
     name: 'Aurora',
     blurb: 'Soft light drifting and blending',
+    modes: ['per-monitor', 'span'],
 
     start(ctx, surface) {
         const {width, height} = surface;
@@ -35,13 +41,17 @@ export default {
         area.add_effect(effect);
         surface.actor.add_child(area);
 
-        // Per monitor: the field is centred in, and sized to, this monitor.
-        const own = {x: 0, y: 0, width, height};
+        // Where the field is laid out, and where this monitor sits in it.
+        const span = surface.mode === 'span';
+        const canvas = span ? {width: surface.canvas.width, height: surface.canvas.height} : {width, height};
+        const place = span ? {x: surface.canvas.x, y: surface.canvas.y} : {x: 0, y: 0};
         const field = makeField(ctx.random);
         const start = Math.floor(ctx.random() * THEMES.length);
         let sharedAt = -1;
 
         effect.setUniform('u_size', [width, height]);
+        effect.setUniform('u_origin', [place.x, place.y]);
+        effect.setUniform('u_canvas', [canvas.width, canvas.height]);
         effect.setUniform('u_grain', [GRAIN]);
         effect.setUniform('u_level', [LEVEL]);
 
@@ -50,7 +60,7 @@ export default {
             effect.setUniform('u_base', colors.base);
             effect.setUniform('u_glow', colors.glow);
             colors.c.forEach((c, i) => effect.setUniform(`u_c${i}`, c));
-            blobsOn(field, t * ctx.motion.speed, own, own)
+            blobsOn(field, t * ctx.motion.speed, canvas, place)
                 .forEach((b, i) => effect.setUniform(`u_b${i}`, b));
             const grain = ctx.motion.reduced ? 1 : Math.floor(t / GRAIN_STEP) % 97;
             effect.setUniform('u_grain_seed', [grain]);

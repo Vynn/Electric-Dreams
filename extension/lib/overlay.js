@@ -11,7 +11,8 @@
 //   grab-state query in 50 or 51); a later grab can only revoke ours. Dismissal doesn't
 //   depend on the grab: it comes from the idle monitor (idle.js). The grab is there so
 //   that input doesn't reach the windows underneath while the saver shows.
-// - Main.layoutManager.monitors and its 'monitors-changed' signal.
+// - Main.layoutManager.monitors and its 'monitors-changed' signal, and primaryIndex, the
+//   index of the primary monitor (-1 with none), set before the signal is emitted.
 // - Pointer hiding copies Shell's lock screen (js/ui/screenShield.js): the seat's
 //   inhibit_unfocus() plus the cursor tracker's inhibit_cursor_visibility(), undone in
 //   reverse order. Both are reference-counted (Mutter's meta-cursor-tracker.c, Clutter's
@@ -38,7 +39,7 @@ export class Overlay {
      * @param {object} [hooks]
      * @param {Function} [hooks.beforeLayout] - the monitor actors are about to be destroyed
      * @param {Function} [hooks.onSurfaces] - onSurfaces(surfaces): one per monitor, each
-     *   {actor, x, y, width, height, monitor}
+     *   {actor, x, y, width, height, monitor, primary}
      * @param {Function} [hooks.onDestroy] - the overlay is about to be destroyed
      */
     constructor({beforeLayout, onSurfaces, onDestroy} = {}) {
@@ -85,6 +86,7 @@ export class Overlay {
                 width: monitor.width,
                 height: monitor.height,
                 monitor: monitor.index,
+                primary: monitor.index === Main.layoutManager.primaryIndex,
             });
         }
         this._onSurfaces?.(surfaces);

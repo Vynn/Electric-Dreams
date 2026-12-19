@@ -9,8 +9,15 @@
 //   actor          where this track's layers go (a slot the scene made)
 //   width, height  in logical pixels
 //   monitor        the monitor's index
-//   canvas         this monitor's place in the box around all monitors (timebase.js)
-// A module's start() gets the same, with actor being its own layer.
+//   canvas         this monitor's place in the box around all monitors (timebase.js):
+//                  x and y of the monitor in it, and the canvas's width and height
+//   area           the largest rectangle the monitors fully cover, in canvas
+//                  coordinates: where a spanning face can go
+//   primary        the primary monitor's rectangle, in canvas coordinates
+// A module's start() gets the same, with actor being its own layer, and also:
+//   mode           'span' if the scene spans and the module can, else 'per-monitor'
+//   shared         one object for all of this module's copies while it shows, so they
+//                  can agree on values (the Clock's size); new after a hot-plug
 
 import {createContext} from './context.js';
 
@@ -24,6 +31,7 @@ export class Track {
      * @param {object} params.timebase - shared start time and seed
      * @param {object} params.theme - values shared between layers
      * @param {object} params.motion - {reduced, speed}
+     * @param {string} [params.mode] - the scene's display mode: 'span' or 'per-monitor'
      * @param {string} params.kind - 'background' or 'face'
      * @param {string[]} params.ids - modules to show, in order
      * @param {number} [params.cycleSeconds] - time on each module; 0 stays on the first
@@ -39,6 +47,7 @@ export class Track {
             theme: params.theme,
             motion: params.motion,
         };
+        this._mode = params.mode ?? 'per-monitor';
         this._kind = params.kind;
         this._ids = (params.ids ?? []).filter(id => this._registry.get(id)?.kind === params.kind);
         this._fadeMs = (params.fadeMs ?? FADE_MS) * (params.motion?.reduced ? 2 : 1);
@@ -146,6 +155,8 @@ export class Track {
     _startEntry(id, opacity) {
         const mod = this._registry.get(id);
         const entry = {id, instances: []};
+        const mode = mod.modes.includes(this._mode) ? this._mode : 'per-monitor';
+        const shared = {};
         for (const surface of this._surfaces) {
             const layer = this._host.createLayer(surface.actor, {
                 name: `electric-dreams-${id}`,
@@ -153,7 +164,7 @@ export class Track {
                 height: surface.height,
                 opacity,
             });
-            const own = {...surface, actor: layer};
+            const own = {...surface, actor: layer, mode, shared};
             const made = createContext({...this._shared, moduleId: id, surface: own});
             entry.instances.push({mod, layer, surface: own, ...made});
             try {

@@ -50,7 +50,7 @@ journalctl --user -f -o cat /usr/bin/gnome-shell
 | 9 | `gnome-extensions disable electric-dreams@vynn.github.io` while it shows | real | It disappears at once; the log has no `JS ERROR` or `JS WARNING` |
 | 10 | Enable it again and wait | real | It shows again after the idle delay |
 | 11 | Lock the screen (Super+L) | real | The extension is disabled on lock and enabled on unlock; nothing left over; no errors in the log |
-| 12 | Plug in or unplug a monitor while it shows | real | The field covers the new layout |
+| 12 | Plug in or unplug a monitor while it shows | real | The field covers the new layout. From milestone 4, test 29 replaces this one |
 | 13 | Change `idle-delay` while enabled | real | The new delay applies from the next idle period |
 
 ## Milestone 3 (0.3.0)
@@ -70,6 +70,24 @@ The Clock over Aurora replaces the plain field, so milestone 2's tests 1 to 5 an
 | 21 | Read the time and the date across the room, over the brightest colours | real | Both stay readable |
 | 22 | Watch CPU and GPU use while it shows (`top`, or a GPU monitor) | real | Moderate and steady; the fan doesn't ramp up on a laptop. Note the figures |
 | 23 | `journalctl` while it shows and after closing | both | No Electric Dreams lines, no `Shader compilation failed` |
+
+## Milestone 4 (0.4.0): spanning
+
+One picture across all monitors. These need two or more monitors side by side, extended
+rather than mirrored (Settings → Displays). Tests 1 to 5, 14 to 16 and 23 are run again
+with them. Then:
+
+| # | Test | Where | Expected |
+| --- | --- | --- | --- |
+| 24 | Look across the seams while it shows | real | One Aurora field runs across all the monitors: no copy repeated on each, no step in colour at a seam; the glow rises from the bottom of the whole picture and the vignette darkens its outer edges, not each monitor's |
+| 25 | Watch the Clock cross a seam (within about 5 minutes on two monitors) | real | It crosses whole: the halves meet with no gap, step or offset, and stay together while it moves; digits stay sharp (no shimmer) |
+| 26 | Watch a minute change while the Clock sits across a seam | real | A changed digit slides as one piece across the seam |
+| 27 | Two monitors of different sizes, or one moved up or down in Settings → Displays | real | The Clock stays inside the area both monitors cover; it never drifts where no monitor shows it |
+| 28 | Two monitors with different scaling (for example 100 % and 200 %) | real | The Clock's halves still line up at the seam; the field is continuous |
+| 29 | Unplug a monitor while it shows, then plug it back in | both | Each time the picture re-forms across the new layout and fades back in over about a second; the Clock moves to its new area. No errors in the log |
+| 30 | One monitor only | both | As in milestone 3, except the Clock starts in the middle of the monitor |
+| 31 | `tools/nested.sh`, then Monitors → Add monitor in the window's menu, twice | nested | Each new monitor opens in a window of its own. Run 24, 25 and 29 there: adding a monitor plugs it in, closing its window unplugs it, and resizing a window resizes its monitor |
+| 32 | With added monitors still open, close the first nested window while the saver shows | nested | If Shell exits, its log has no `already disposed` lines (it had 14 before the fix, 2026-12-19). If Shell keeps running instead, note it: the test needs Shell to exit while the saver shows |
 
 ## Results
 

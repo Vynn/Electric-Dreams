@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The Clock's arithmetic: what the digits say, where the face drifts, what size it is
-// and what colour. No Shell imports, so the unit tests cover it.
+// The Clock's arithmetic: what the digits say, where the face drifts, what size it is,
+// how its parts move and what colour. No Shell imports, so the unit tests cover it.
 
 // Share of each edge the drifting face keeps clear of.
 export const MARGIN = 0.06;
@@ -27,8 +27,9 @@ export function timeText(hour, minute, twelve) {
 }
 
 /**
- * @param {number} width - monitor width, logical pixels
- * @param {number} height - monitor height
+ * @param {number} width - the area's width, logical pixels: the monitor, or when
+ *   spanning the largest area the monitors fully cover
+ * @param {number} height - the area's height
  * @returns {number} the face's font size in pixels (15 % of the width, 26 % of the height,
  *   whichever is smaller, as in the prototype)
  */
@@ -36,32 +37,116 @@ export function faceFont(width, height) {
     return Math.round(Math.min(0.15 * width, 0.26 * height));
 }
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
 /**
- * @param {number} width - monitor width
- * @param {number} height - monitor height
- * @param {number} faceWidth - the face's width
- * @param {number} faceHeight - the face's height
- * @returns {object} {ax, ay}: how far the face may move each way from the centre
+ * One axis of the drift: 0 to 1 and back, easing at each end.
+ *
+ * @param {number} t - seconds of motion
+ * @param {number} period - seconds each way
+ * @returns {number} 0 to 1
  */
-export function driftRange(width, height, faceWidth, faceHeight) {
-    return {
-        ax: Math.max(0, (width * (1 - 2 * MARGIN) - faceWidth) / 2),
-        ay: Math.max(0, (height * (1 - 2 * MARGIN) - faceHeight) / 2),
-    };
+export function swing(t, period) {
+    const u = (((t / period) % 2) + 2) % 2; // 0 to 2: out and back
+    return ease(u < 1 ? u : 2 - u);
 }
 
 /**
- * @param {number} t - seconds of motion
- * @param {number} ax - range each way, x
- * @param {number} ay - range each way, y
- * @returns {object} {x, y}: offset from the centre
+ * The inverse of swing() on its way out: when it reaches f.
+ *
+ * @param {number} f - 0 to 1
+ * @param {number} period - seconds each way
+ * @returns {number} seconds
  */
-export function drift(t, ax, ay) {
-    const swing = period => {
-        const u = (((t / period) % 2) + 2) % 2; // 0 to 2: out and back
-        return ease(u < 1 ? u : 2 - u);
+export function swingTime(f, period) {
+    return (Math.acos(1 - 2 * clamp(f, 0, 1)) / Math.PI) * period;
+}
+
+/**
+ * How the face drifts in an area (design/spanning.html, 2026-12-18). Worked out once for
+ * a layout and kept, so the path never jumps; every monitor's copy uses the same one.
+ *
+ * - Range: the area less a margin, less the face's box, each way from the centre.
+ * - Speed: side to side, the same as on one 16:9 monitor as tall as the area, so a wide
+ *   area takes longer to cross instead of moving faster. Up and down, as before.
+ * - Start: the face's centre starts at startAt (the primary monitor's centre), or as
+ *   close as the range allows, on its way out.
+ *
+ * @param {object} area - {x, y, width, height}: where the face drifts
+ * @param {number} faceWidth - the face's box: as wide as it can get
+ * @param {number} faceHeight - the face's box height
+ * @param {object} startAt - {x, y}: where its centre starts
+ * @returns {object} the plan, for faceAt()
+ */
+export function driftPlan(area, faceWidth, faceHeight, startAt) {
+    const ax = Math.max(0, (area.width * (1 - 2 * MARGIN) - faceWidth) / 2);
+    const ay = Math.max(0, (area.height * (1 - 2 * MARGIN) - faceHeight) / 2);
+    const refWidth = Math.min(area.width, area.height * 16 / 9);
+    const axRef = Math.max(0, (refWidth * (1 - 2 * MARGIN) - faceWidth) / 2);
+    const px = axRef > 0 ? X_PERIOD * Math.max(1, ax / axRef) : X_PERIOD;
+    const py = Y_PERIOD;
+    const cx = area.x + area.width / 2;
+    const cy = area.y + area.height / 2;
+    const tx = ax ? swingTime((clamp(startAt.x - cx, -ax, ax) + ax) / (2 * ax), px) : 0;
+    const ty = ay ? swingTime((clamp(startAt.y - cy, -ay, ay) + ay) / (2 * ay), py) : 0;
+    return Object.freeze({cx, cy, ax, ay, px, py, tx, ty, width: faceWidth, height: faceHeight});
+}
+
+/**
+ * Where the face's box is at a time: its top left corner, in whole pixels of the area's
+ * coordinates. Whole pixels, so the face moves as one piece: its text and its shapes
+ * step together, and every monitor's copy lands on the same pixel.
+ *
+ * @param {object} plan - from driftPlan()
+ * @param {number} t - seconds of motion
+ * @returns {object} {x, y}
+ */
+export function faceAt(plan, t) {
+    const x = plan.cx - plan.ax + 2 * plan.ax * swing(t + plan.tx, plan.px) - plan.width / 2;
+    const y = plan.cy - plan.ay + 2 * plan.ay * swing(t + plan.ty, plan.py) - plan.height / 2;
+    return {x: Math.round(x), y: Math.round(y)};
+}
+
+// A changed digit slides up and fades in while the old one slides up and out; with
+// reduced motion, a slower fade and no slide. Ease-out quart, as Clutter's.
+export const SLIDE_MS = 700;
+const easeOutQuart = p => 1 - (1 - p) ** 4;
+
+/**
+ * A digit change at some time after it began. Worked out from the clock on the wall, so
+ * every monitor's copy is at the same point of it at the same moment.
+ *
+ * @param {number} ms - since the change, which is the start of the minute
+ * @param {number} em - the face's font size, pixels
+ * @param {boolean} reduced - reduced motion
+ * @returns {object} {done, inOpacity, inY, outOpacity, outY}: opacities 0 to 255,
+ *   offsets in whole pixels, so the digits step with the rest of the face
+ */
+export function slideAt(ms, em, reduced) {
+    const duration = reduced ? SLIDE_MS * 2 : SLIDE_MS;
+    const p = clamp(ms / duration, 0, 1);
+    const e = easeOutQuart(p);
+    const shift = reduced ? 0 : 0.6 * em;
+    return {
+        done: p >= 1,
+        inOpacity: Math.round(255 * e),
+        inY: Math.round(shift * (1 - e)),
+        outOpacity: Math.round(255 * (1 - e)),
+        outY: Math.round(-shift * e),
     };
-    return {x: -ax + 2 * ax * swing(X_PERIOD), y: -ay + 2 * ay * swing(Y_PERIOD)};
+}
+
+// The colon breathes between 35 % and 85 %, two seconds each way, as in the prototype.
+export const COLON_DIM = 89;
+export const COLON_BRIGHT = 217;
+const COLON_SECONDS = 2;
+
+/**
+ * @param {number} t - seconds of motion (already slowed for reduced motion)
+ * @returns {number} the colon's opacity, 0 to 255
+ */
+export function colonOpacity(t) {
+    return Math.round(COLON_DIM + (COLON_BRIGHT - COLON_DIM) * swing(t, COLON_SECONDS));
 }
 
 /**

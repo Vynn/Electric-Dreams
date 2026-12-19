@@ -14,7 +14,7 @@ import {readMotion} from './motion.js';
 import {Registry} from './registry.js';
 import {Scene} from './scene.js';
 import {Timebase} from './timebase.js';
-import {MODULES, LAYERS} from '../modules/index.js';
+import {MODULES, LAYERS, MODE} from '../modules/index.js';
 
 export class Saver {
     /** @param {Gio.Settings} settings - the extension's settings */
@@ -50,6 +50,7 @@ export class Saver {
             }),
             motion: readMotion(),
             layers: LAYERS,
+            mode: MODE,
             onError: (id, e) => console.error(`Electric Dreams: "${id}" failed to start: ${e}`),
         });
         // The scene stops its modules before the overlay destroys the actors they draw in.

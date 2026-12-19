@@ -15,6 +15,11 @@
 # Choose another (10 or more):  IDLE_DELAY=60 tools/nested.sh
 # The extension's own default (3 minutes) and your session's setting don't change.
 #
+# More monitors, for spanning: Monitors -> Add monitor in the window's menu. Each opens
+# in a window of its own; resizing a window resizes its monitor, and closing it unplugs
+# it (mutter's mdk/ viewer, 50.0 and 51.0). Mutter's --virtual-monitor option isn't used:
+# no window shows the monitors it adds (tried 2026-12-19).
+#
 # No gnome-session runs in the nested session, so the idle inhibitor can't be taken
 # (a warning in the log says so) and the "stays quiet during a video" test can't be done
 # here. Those need the real session: see docs/manual-tests.md.

@@ -5,9 +5,14 @@
 // has no test hooks: this script only uses Shell's own objects and settings.
 //
 // Checks, in order: the saver appears after the idle delay, with the Aurora background
-// and the Clock face on every monitor; activity closes it; disabling the extension
-// while it shows tears everything down; enabling it again works. run-shell-test.sh
-// also fails the run if a shader fails to compile.
+// and the Clock face on every monitor; a second monitor of another size, added while it
+// shows, gets both layers too, and the picture fades back in; removing that monitor
+// leaves one again; activity closes it; disabling the extension while it shows tears
+// everything down; enabling it again works. run-shell-test.sh also fails the run if a
+// shader fails to compile.
+// The second monitor is Mutter's test monitor (MetaTest.TestMonitor, from Mutter's test
+// library), as GNOME Shell's own tests/shell/multiMonitor.js adds one; the same in
+// 50.1 and 51.0. The headless session starts with one 1280x720 monitor.
 // No pointer checks: a headless Shell starts with the pointer already hidden (seen in
 // CI on 50.1 and 51.0), so they passed whatever the extension did. Pointer hiding is a
 // manual test (5a in docs/manual-tests.md).
@@ -15,6 +20,7 @@
 // exits with an error code.
 
 import Gio from 'gi://Gio';
+import MetaTest from 'gi://MetaTest';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
@@ -39,6 +45,25 @@ function moduleLayers() {
     const overlay = Main.layoutManager.uiGroup.get_children().find(a => a.name === OVERLAY_NAME);
     return overlay.get_children().map(monitor => monitor.get_children()
         .flatMap(slot => slot.get_children().map(layer => layer.name)));
+}
+
+// The opacity of every slot (a background, a face) on every monitor actor.
+function slotOpacities() {
+    const overlay = Main.layoutManager.uiGroup.get_children().find(a => a.name === OVERLAY_NAME);
+    return overlay.get_children().flatMap(monitor => monitor.get_children().map(slot => slot.opacity));
+}
+
+const bothLayers = layers => layers.every(names =>
+    names.length === 2 && names[0] === 'electric-dreams-aurora' && names[1] === 'electric-dreams-clock');
+
+// Resolves after the next 'monitors-changed', once every handler (the overlay's too) ran.
+function monitorsChanged() {
+    return new Promise(resolve => {
+        const id = Main.layoutManager.connect('monitors-changed', () => {
+            Main.layoutManager.disconnect(id);
+            resolve();
+        });
+    });
 }
 
 function check(what, ok) {
@@ -89,10 +114,32 @@ export async function run() {
     await waitFor('the saver to show', overlayShowing, SHOW_TIMEOUT);
     const layers = moduleLayers();
     console.log(`smoke: layers on each monitor: ${JSON.stringify(layers)}`);
-    check('Aurora and Clock on every monitor', layers.length > 0 && layers.every(names =>
-        names.length === 2 && names[0] === 'electric-dreams-aurora' && names[1] === 'electric-dreams-clock'));
+    check('Aurora and Clock on every monitor', layers.length > 0 && bothLayers(layers));
     // Long enough for the shader to draw and the clock to tick a few times.
     await Scripting.sleep(3000);
+
+    console.log('smoke: adding a second monitor of another size while the saver shows');
+    let changed = monitorsChanged();
+    const second = MetaTest.TestMonitor.new(global.context, 1920, 1080, 60.0);
+    await changed;
+    check('the saver still shows after a monitor is added', overlayShowing());
+    const two = moduleLayers();
+    console.log(`smoke: layers on each monitor: ${JSON.stringify(two)}`);
+    check('Aurora and Clock on both monitors', two.length === 2 && bothLayers(two));
+    check('the picture fades back in', slotOpacities().some(o => o < 255));
+    // The fade is 1.2 s; 2.4 s with reduced motion.
+    await Scripting.sleep(3000);
+    check('the picture is fully back', slotOpacities().every(o => o === 255));
+
+    console.log('smoke: removing it again');
+    changed = monitorsChanged();
+    second.destroy();
+    await changed;
+    check('the saver still shows after the monitor is removed', overlayShowing());
+    const back = moduleLayers();
+    console.log(`smoke: layers on each monitor: ${JSON.stringify(back)}`);
+    check('Aurora and Clock on the one monitor left', back.length === 1 && bothLayers(back));
+    await Scripting.sleep(1000);
 
     console.log('smoke: simulating activity');
     await resetIdletime();

@@ -94,9 +94,13 @@ it. CI runs it on every push. To release x.y.z:
   (deleted at the end) with its own extensions folder and a settings keyfile, installs
   and enables the extension there, and runs `dbus-run-session gnome-shell --devkit
   --wayland`. The idle delay there is 15 seconds (`IDLE_DELAY=60 tools/nested.sh` for
-  another; 10 or more); the extension's default and your own setting don't change. Close
-  the window to end it. The log prints in the terminal. There is no gnome-session inside,
-  so the idle inhibitor isn't available there.
+  another; 10 or more); the extension's default and your own setting don't change.
+  For spanning, add monitors from the window's menu (Monitors → Add monitor): each
+  opens in a window of its own, resizing a window resizes its monitor, and closing it
+  unplugs it (mutter `mdk/` at 50.0 and 51.0). Mutter's `--virtual-monitor` option
+  isn't used: no window shows the monitors it adds (tried 2026-12-19). Close the window
+  to end it. The log prints in the terminal. There is no gnome-session inside, so the
+  idle inhibitor isn't available there.
 - **In your own session:** `tools/install-dev.sh`, log out and back in, then
   `gnome-extensions enable electric-dreams@vynn.github.io`. Remove with
   `tools/uninstall-dev.sh`. These write outside the project, so you run them yourself.
@@ -178,7 +182,7 @@ other object, watch and signal belongs to the Saver, so tear-down is one call.
    with `addTopChrome` (above all windows and popups), with one painted child per
    monitor, and a modal grab so input doesn't reach the windows underneath. It hides
    the mouse pointer the way Shell's lock screen does, and rebuilds on
-   `monitors-changed`.
+   `monitors-changed`. Each monitor actor says whether it's the primary.
 3. The Saver takes a gnome-session idle inhibitor, so GNOME doesn't blank the screen
    while the saver shows, and adds a one-shot user-active watch.
 4. On the next input the watch fires: the inhibitor is released, the grab is dropped and
@@ -189,15 +193,29 @@ other object, watch and signal belongs to the Saver, so tear-down is one call.
    layer's current module. Each module gets its own context per monitor; everything it
    starts through the context, and every actor under its layer, goes when it stops.
    The overlay calls the scene before its monitor actors go (hot-plug, closing), so
-   modules always stop first.
+   modules always stop first. After a hot-plug the scene fades its slots back in.
+   **Spanning** (the default from milestone 4): every monitor still has its own copy of
+   each module, and each copy draws its own part of one picture (the "slices" option of
+   decision 8). The scene gives every copy the same canvas (the box around all
+   monitors), the largest area the monitors fully cover (`largestCovered` in
+   `timebase.js`), the primary monitor and its own place in the canvas; the copies
+   share the start time and seed, and one `shared` object per module, so their parts
+   line up. A module that can't span is shown per monitor.
 6. **Aurora** (background): a `St.Widget` with a shader effect from `compat.js`. Thirty
    times a second, JavaScript works out the colours (blending slowly through four
-   themes) and where the five blobs are, and sets them as uniforms. Once a second it
-   shares its accent colour through the theme.
+   themes) and where the five blobs are, and sets them as uniforms. Spanning, the blobs
+   are laid out on the canvas, and the shader's `u_origin` and `u_canvas` put the glow
+   and vignette over the whole picture. Once a second it shares its accent colour
+   through the theme.
 7. **Clock** (face): St labels in fixed-width slots for the digits, a hairline and the
-   date, in a group that drifts on a Lissajous path within the monitor. It ticks on
-   the second, takes its tint from the background's accent, and follows GNOME's
-   12/24-hour setting.
+   date, in a group that drifts on a Lissajous path, across the covered area when
+   spanning, or within the monitor. Each copy places the face in canvas coordinates,
+   and its monitor actor clips it, so each shows its part. It moves as one rigid piece:
+   only the group moves, in whole pixels; the drift plan and the face's size are worked
+   out once and shared by every copy; and on every frame the digit slides, the
+   hairline and the colon are worked out from the wall clock and the shared time,
+   rather than run as animations of their own. It takes its tint from the background's
+   accent and follows GNOME's 12/24-hour setting.
 8. **Reduced motion:** `motion.js` reads GNOME's reduced-motion and animation settings
    each time the saver shows. Either one makes modules move at 0.4 speed with
    twice-as-long fades; nothing stops. Eases pass `animationRequired`, because Shell's
@@ -241,12 +259,15 @@ noted.
 | `version-name` in `metadata.json`, shown by `gnome-extensions info`; 1 to 16 letters, digits, spaces and periods (checked 2026-12-17) | `metadata.json` | gnome-shell `subprojects/extensions-tool/src/main.c`, `data/dbus-interfaces/org.gnome.Shell.Extensions.xml`; the format rule from [gjs.guide](https://gjs.guide/extensions/overview/anatomy.html) | yes | yes |
 | GLib `timeout_add` (`g_timeout_add_full`), `source_remove`, `get_monotonic_time`, `PRIORITY_DEFAULT`, `SOURCE_REMOVE` / `SOURCE_CONTINUE`; `DateTime.new_now_local`, `format`, `get_hour` / `minute` / `second` / `microsecond` (2026-12-18) | `host.js`, `clock/module.js` | glib `glib/gmain.h`, `glib/gdatetime.h` at 2.88.0 (Ubuntu 26.04) and 2.90.0 (26.10) | yes | yes |
 | `Clutter.Timeline`: `actor`, `duration`, `repeat-count`, `new-frame`, `start`, `stop` (2026-12-18) | `host.js` | mutter `clutter/clutter/clutter-timeline.c` | yes | yes |
-| `ease()` with `animationRequired`, `repeatCount`, `autoReverse`; durations become 0 with animations off unless `animationRequired` (2026-12-18) | `host.js`, `clock/module.js` | gnome-shell `js/ui/environment.js`, `js/misc/animationUtils.js` | yes | yes |
+| `ease()` with `animationRequired`, `repeatCount`, `autoReverse`; durations become 0 with animations off unless `animationRequired` (2026-12-18; the Clock stopped using eases in milestone 4) | `host.js` | gnome-shell `js/ui/environment.js`, `js/misc/animationUtils.js` | yes | yes |
 | `Shell.GLSLEffect`: `vfunc_build_pipeline`, `add_glsl_snippet`, `get_uniform_location`, `set_uniform_float`; gone in 51 (2026-12-18) | `compat.js` | gnome-shell `src/shell-glsl-effect.h`, `js/ui/lightbox.js` | yes | gone |
 | `Clutter.ShaderEffect`: `vfunc_get_static_snippet`, `set_uniform_float` by name; `Cogl.Snippet.new`, `set_replace`, `Cogl.SnippetHook.FRAGMENT` (2026-12-18) | `compat.js` | mutter `clutter/clutter/clutter-shader-effect.h` and `.c`, `cogl/cogl/cogl-snippet.h`; gnome-shell `js/ui/lightbox.js` | old API | yes |
-| `Clutter.Effect.queue_repaint`; actor `remove_all_transitions`, `pivot-point`, `scale-x`, `translation-x`/`-y`, `clip-to-allocation`; animation modes `LINEAR`, `EASE_IN_OUT_QUAD`, `EASE_OUT_QUART`, `EASE_IN_OUT_SINE` (2026-12-18) | `aurora/module.js`, `clock/module.js`, `host.js` | mutter `clutter/clutter/clutter-effect.h`, `clutter-actor.h`, `clutter-actor.c`, `clutter-enums.h` | yes | yes |
+| `Clutter.Effect.queue_repaint`; actor `remove_all_transitions`, `pivot-point`, `scale-x`, `translation-x`/`-y`, `clip-to-allocation`, `get_last_child`, `set_size` (-1 unsets a size); animation modes `LINEAR`, `EASE_IN_OUT_QUAD`, `EASE_OUT_QUART`, `EASE_IN_OUT_SINE` (2026-12-18) | `aurora/module.js`, `clock/module.js`, `host.js` | mutter `clutter/clutter/clutter-effect.h`, `clutter-actor.h`, `clutter-actor.c`, `clutter-enums.h` | yes | yes |
 | St CSS: `font-weight` (numbers), `margin-*`, `background-gradient-direction: radial`, `-start`, `-end`; `St.Widget` `style`; `St.BoxLayout` `orientation` (`vertical` gone in 51) (2026-12-18) | `clock/module.js` | gnome-shell `src/st/st-theme-node.c`, `st-widget.c`, `st-box-layout.c` | yes | yes |
 | `Main.layoutManager.monitors[i].index` (2026-12-18) | `overlay.js` | gnome-shell `js/ui/layout.js` | yes | yes |
+| `Main.layoutManager.primaryIndex` (-1 with no monitors), set before `monitors-changed` is emitted (2026-12-18) | `overlay.js` | gnome-shell `js/ui/layout.js` | yes | yes |
+| `MetaTest.TestMonitor.new(context, width, height, refresh_rate)`, which throws on failure, and `destroy()`; works under `--headless`, as Shell's own multi-monitor test runs. Packaged as `libmutter-test-18` (Ubuntu 26.04) and `libmutter-test-51` (26.10), per Launchpad (2026-12-18) | `tests/shell/` | mutter `src/tests/meta-test/meta-test-monitor.h`; gnome-shell `tests/shell/multiMonitor.js`, and `tests/meson.build` at 50.1 | yes | yes |
+| Clutter actor `destroy` signal: its handlers run before the class handler that destroys the children (`G_SIGNAL_RUN_CLEANUP`, `clutter_actor_real_destroy`) (2026-12-19) | `host.js` | mutter `clutter/clutter/clutter-actor.c` | yes | yes |
 | GSettings `org.gnome.desktop.a11y.interface reduced-motion` (`'no-preference'`, `'reduce'`), `org.gnome.desktop.interface enable-animations` and `clock-format` (2026-12-18) | `motion.js`, `clock/module.js` | gsettings-desktop-schemas `schemas/*.gschema.xml.in`, `headers/gdesktop-enums.h` at 50.0 and 51.0 | yes | yes |
 | Mutter `ResetIdletime` over D-Bus, only with `MUTTER_DEBUG_RESET_IDLETIME` | `tests/shell/smoke.js` | mutter `src/backends/meta-idle-manager.c` (51 only); the object path `/org/gnome/Mutter/IdleMonitor/Core` is not checked in source. Both work in CI on 50.1 and 51.0 (2026-12-17) | ran | yes |
 
@@ -259,14 +280,15 @@ its main branch, not a release tag.
 | Part | How far it's verified |
 | --- | --- |
 | Extension (milestone 2) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. In the real session on GNOME 50.1 (2026-12-17, owner): shows after the 3-minute default on every monitor section, edge to edge, including a mirrored output, and closes on a key press and on mouse movement, with no Electric Dreams lines in the Shell log. It stays off while a video plays in a Firefox window (the app's idle inhibitor holds the idle watch, as Mutter's source says). While it shows, its own inhibitor keeps GNOME from blanking past GNOME's delay, and it releases the inhibitor on input (tests 7 and 8, checked with a 20-second log of `gnome-session-inhibit --list` and the lock state). A click alone closes it too. Disabling while it shows, re-enabling, locking and unlocking, and a display change on a mirrored output all behave as intended (tests 9 to 12), and a changed idle delay applies from the next idle period (test 13). Every milestone 2 manual test has passed once on GNOME 50.1. The CI smoke test passes on GNOME 50.1 and 51.0 in a headless session (2026-12-17): shows after the idle delay, closes on simulated activity, tears down when disabled while showing, works again after re-enabling, with no Electric Dreams errors in the log. CI can't test the idle inhibitor (no gnome-session in the container) or pointer hiding (a headless session starts with the pointer already hidden, seen in run 50201106907). Not yet tried on a GNOME 51 desktop. The `version-name` added for 0.2.0 is from the source; not yet seen in `gnome-extensions info` |
-| Core: registry, context and helpers, timebase, theme, track, scene | 38 unit tests pass under GJS 1.88 (2026-12-18), with a fake host: cleanup leaves nothing, cross-fades, cycling, hot-plug, a module failing on one monitor, layers in order, the shared theme. Runs inside Shell as part of the saver (below) |
+| Core: registry, context and helpers, timebase, theme, track, scene | 49 unit tests pass under GJS 1.88 (2026-12-18), with a fake host: cleanup leaves nothing, cross-fades, cycling, hot-plug, a module failing on one monitor, layers in order, the shared theme; from milestone 4 also the display modes, the shared object, the covered area on the study's seven layouts and the fade after a hot-plug. Runs inside Shell as part of the saver (below) |
 | Aurora, Clock, `compat.js`, `host.js`, `motion.js`, wiring in `saver.js` and `overlay.js` (milestone 3) | Every API checked in the 50.0 and 51.0 sources (table above); every file parses; the modules' arithmetic is unit-tested; packs into the zip. Works in a nested and a real GNOME 50.1 session (owner, 2026-12-18): installs, enables, shows the Clock over the Aurora after the idle delay, looks as designed, and closes on input. The CI smoke test passes on GNOME 50.1 and 51.0 (run 50434062397, 2026-12-18): both layers show, no shader fails to compile or link, no Electric Dreams errors in the log, and it tears down and comes back when disabled and re-enabled while it shows. So the GNOME 51 shader path compiles and runs; what it draws there hasn't been seen (headless, software rendering), and it hasn't been tried on a GNOME 51 desktop. Not yet tested by hand: disabling while it shows, locking, hot-plug, the clock format and reduced-motion settings, CPU and GPU use (tests 9 to 12 and 17 to 22) |
+| Spanning (milestone 4): `scene.js`, `track.js`, `timebase.js`, `overlay.js`, the Aurora and the Clock | Built 2026-12-18. The arithmetic is unit-tested: the covered area, the spread field (the same as milestone 3 on one monitor up to 16:9), the Clock's drift plan, whole-pixel positions, slides and colon. Every file parses, lint is clean, and the new APIs are checked in the sources (table above). In a nested GNOME 50.1 session with three monitors added from the window's menu (owner, 2026-12-19): one picture across the three windows, as designed, and no errors in the log; monitors were added and removed in that session, but whether the saver was showing at the time wasn't noted, so the fade is unchecked. Not yet tried on a desktop or in CI. The frame updates stopping with their actors when Shell exits (`host.js`, 2026-12-19) is from the source only, not yet tried (test 32). What only a real session can show is in tests 24 to 32 |
 | Lint and rules check | ESLint (GNOME's configuration) passes on the repository, and `tools/check-rules.sh` passes; each of its six rules fails as intended on a copy with one break each (2026-12-18). Both pass in CI since run 50434062397 (2026-12-18) |
 | Design study `design/clock-over-aurora.html` | Runs in a browser with no console errors (2026-12-18). Worst contrast over the shader with the chosen settings, two runs with different window sizes and random fields, each over one loop of the four themes: time 5.5:1 and 7.4:1; date at 85 % opacity 4.75:1 and 5.7:1, at 90 % (chosen) 6.2:1 (second run only). 36 points sampled under each line per step; thin strokes and anti-aliasing aren't modelled |
-| Design study `design/spanning.html` | Runs in a browser with no console errors (2026-12-18). Checked by eye in Claude's browser pane: all seven layouts, span and per-monitor modes, both field layouts, and unplugging a monitor with the fade. The Clock's area, size and speed figures in its panel come from the same arithmetic the extension will use; not yet unit-tested |
-| Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's checks for both layers and shader errors, first ran in run 50434062397 (2026-12-18), and all six jobs passed |
+| Design study `design/spanning.html` | Runs in a browser with no console errors (2026-12-18). Checked by eye in Claude's browser pane: all seven layouts, span and per-monitor modes, both field layouts, and unplugging a monitor with the fade. Its arithmetic is ported to the extension (`timebase.js`, `aurora/field.js`, `clock/logic.js`) and unit-tested there; its shader is the extension's, checked by a unit test |
+| Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's checks for both layers and shader errors, first ran in run 50434062397 (2026-12-18), and all six jobs passed. The second-monitor step (milestone 4) hasn't run yet |
 | `tools/check-version.sh` | Passes on the repo at 0.2.0 and 0.3.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
-| `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes |
+| `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes. Monitors added from the window's menu show in windows of their own (owner, 2026-12-19) |
 | `tools/install-dev.sh`, `uninstall-dev.sh` | Work on GNOME 50.1 in the real session (owner, 2026-12-17) |
 | Prototype | All 11 browser tests pass (`prototype/tests/index.html`, served over local HTTP) when the browser pane is on screen, checked 2026-12-16. The context-dispose test fails when the pane is off screen (its first frame callback doesn't come within 60 ms). Opening from `file://` not rechecked |
 

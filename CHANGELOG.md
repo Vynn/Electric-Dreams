@@ -1,5 +1,51 @@
 # Changelog
 
+## Unreleased
+
+Milestone 4, in progress: one picture across all monitors. Built 2026-12-18 and
+unit-tested; tried in a nested session with three monitors (2026-12-19), not yet on a
+desktop or in CI.
+
+### Added
+
+- Spanning, now the default: one picture across all your monitors, not a copy on each.
+  - The Aurora is one field over the whole layout. Its glow and vignette cover the whole
+    picture.
+  - One Clock drifts across the monitors and over the seams.
+  - It stays inside the largest area the monitors all cover, so it never drifts where
+    no monitor shows it.
+  - It starts on the primary monitor.
+  - One picture per monitor stays as a mode, for preferences later.
+- After a monitor is added or removed, the picture re-forms on the new layout and fades
+  back in: 1.2 s, or 2.4 s with reduced motion.
+- Inside:
+  - Unit tests for the covered area, the spread field, the Clock's path, its slides and
+    its colon, the display modes and the fade.
+  - CI: the smoke test adds a second monitor of another size while the saver shows, then
+    removes it.
+  - `tools/nested.sh` explains how to try spanning: add monitors from the nested
+    window's menu (Monitors → Add monitor).
+
+### Changed
+
+- The Clock moves as one rigid piece, in whole pixels. Its digit slides, hairline and
+  colon are worked out from the time on every frame instead of running as separate
+  animations, so the parts on two monitors stay together.
+- The Clock starts in the middle of its area, not at the top left.
+- Wider than 16:9, on one monitor or across several:
+  - The Aurora's blobs keep a 16:9 monitor's size and spread out across the width.
+  - The Clock keeps one monitor's speed, so it takes longer to cross.
+  - Monitors up to 16:9 look as before.
+- Roadmap: rain on a window moved into milestone 4, now "Spanning and Rain".
+
+### Fixed
+
+- On a 12-hour clock, the Clock's path no longer jumps when the hour gains a digit
+  (9:59 to 10:00).
+- When GNOME Shell exits while the saver shows, the saver's frame updates stop with
+  its picture. Before, they ran once more on parts already gone, and the log got
+  "already disposed" errors.
+
 ## 0.3.0 (2026-12-18)
 
 Milestone 3: the Clock over an Aurora background, the first real saver. Works in a

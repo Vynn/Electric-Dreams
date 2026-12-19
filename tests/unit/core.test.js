@@ -7,7 +7,7 @@ import {FakeActor, FakeHost} from './fake-host.js';
 
 import {Registry} from '../../extension/lib/registry.js';
 import {Theme} from '../../extension/lib/theme.js';
-import {Timebase, canvasFor, placeIn, mulberry32} from '../../extension/lib/timebase.js';
+import {Timebase, canvasFor, placeIn, largestCovered, mulberry32} from '../../extension/lib/timebase.js';
 import {createContext} from '../../extension/lib/context.js';
 
 const start = () => {};
@@ -97,6 +97,43 @@ test('timebase: the canvas is the box around the monitors', () => {
     same(placeIn(canvas, monitors[0]), {x: 0, y: 200, width: 4480, height: 1440});
     same(placeIn(canvas, monitors[1]), {x: 1920, y: 0, width: 4480, height: 1440});
     same(canvasFor([]), {x: 0, y: 0, width: 0, height: 0});
+});
+
+// The layouts of design/spanning.html, in logical pixels, primary first where it matters.
+const rect = (x, y, width, height, primary = false) => ({x, y, width, height, primary});
+const LAYOUTS = {
+    one: [rect(0, 0, 1920, 1080, true)],
+    two: [rect(0, 0, 1920, 1080, true), rect(1920, 0, 1920, 1080)],
+    three: [rect(0, 0, 1920, 1080), rect(1920, 0, 1920, 1080, true), rect(3840, 0, 1920, 1080)],
+    mixed: [rect(0, 0, 2560, 1440, true), rect(2560, 0, 1920, 1080)],
+    mixedMid: [rect(0, 0, 2560, 1440, true), rect(2560, 180, 1920, 1080)],
+    portrait: [rect(0, 0, 1080, 1920), rect(1080, 420, 1920, 1080, true)],
+    laptop: [rect(0, 0, 3440, 1440, true), rect(760, 1440, 1920, 1200)],
+};
+const covered = ms => {
+    const r = largestCovered(ms, ms.find(m => m.primary));
+    return [r.x, r.y, r.width, r.height];
+};
+
+test('timebase: the largest covered area on the study\'s layouts', () => {
+    same(covered(LAYOUTS.one), [0, 0, 1920, 1080]);
+    same(covered(LAYOUTS.two), [0, 0, 3840, 1080]);
+    same(covered(LAYOUTS.three), [0, 0, 5760, 1080]);
+    same(covered(LAYOUTS.mixed), [0, 0, 4480, 1080], 'the strip both share beats the 1440p alone');
+    same(covered(LAYOUTS.mixedMid), [0, 180, 4480, 1080]);
+    same(covered(LAYOUTS.portrait), [0, 420, 3000, 1080]);
+    same(covered(LAYOUTS.laptop), [760, 0, 1920, 2640], 'a column through both (kept, 2026-12-18)');
+});
+
+test('timebase: the covered area never has a gap; a tie goes to the primary', () => {
+    // Offset monitors: the strip they share is bigger than either.
+    same(covered([rect(0, 0, 1920, 1080), rect(1920, 500, 1920, 1080)]), [0, 500, 3840, 580]);
+    // Two equal monitors with a gap between: never across the gap.
+    const apart = [rect(0, 0, 1000, 1000), rect(2000, 0, 1000, 1000)];
+    same(covered(apart), [0, 0, 1000, 1000], 'no primary: the first found');
+    apart[1].primary = true;
+    same(covered(apart), [2000, 0, 1000, 1000], 'the primary\'s');
+    same(largestCovered([]), {x: 0, y: 0, width: 0, height: 0});
 });
 
 /* ---------- context ---------- */
