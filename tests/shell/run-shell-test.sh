@@ -24,11 +24,15 @@ apt-get install -y --no-install-recommends \
 # Mutter's test library, for the second monitor in smoke.js (MetaTest.TestMonitor). Its
 # name carries Mutter's API version, libmutter-test-18 on 26.04 and libmutter-test-51 on
 # 26.10 (Launchpad, 2026-12-18), so it's found from the libmutter Shell came with.
-mutter_api="$(dpkg-query -W -f='${Package}\n' 'libmutter-*-0' | sed -n 's/^libmutter-\([0-9]*\)-0$/\1/p' | head -n 1)"
+# dpkg-query also lists older libmutters it knows of but hasn't installed (CI run
+# 50529051136 picked libmutter-10-0), so only the installed one counts.
+mutter_api="$(dpkg-query -W -f='${db:Status-Status} ${Package}\n' 'libmutter-*-0' \
+    | sed -n 's/^installed libmutter-\([0-9]*\)-0$/\1/p' | head -n 1)"
 if [ -z "$mutter_api" ]; then
     echo "FAIL: can't tell which libmutter is installed"
     exit 1
 fi
+echo "Mutter API $mutter_api: installing libmutter-test-$mutter_api"
 apt-get install -y --no-install-recommends "libmutter-test-$mutter_api"
 
 gnome-shell --version
