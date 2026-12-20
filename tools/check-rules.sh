@@ -38,7 +38,7 @@ PURE=(
     extension/modules/*/logic.js
 )
 
-mapfile -t sources < <(find extension tests tools design .github eslint.config.js .npmrc \
+mapfile -t sources < <(find extension tests tools design spikes .github eslint.config.js .npmrc \
     -type f \( -name '*.js' -o -name '*.sh' -o -name '*.css' -o -name '*.xml' \
     -o -name '*.html' -o -name '*.yml' -o -name '.npmrc' \) | sort)
 

@@ -1,0 +1,7 @@
+{
+  "uuid": "electric-dreams-rain-spike@vynn.github.io",
+  "name": "Electric Dreams rain spike",
+  "description": "Throwaway benchmark for the Rain's drops, from the Electric Dreams repository. Covers every monitor for about 50 seconds when enabled. Not for release.",
+  "shell-version": ["50", "51"],
+  "url": "https://github.com/Vynn/Electric-Dreams"
+}

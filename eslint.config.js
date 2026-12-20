@@ -38,7 +38,7 @@ export default defineConfig([
         },
     }, {
         // Code that runs inside GNOME Shell.
-        files: ['extension/**', 'tests/shell/**'],
+        files: ['extension/**', 'tests/shell/**', 'spikes/**'],
         languageOptions: {
             globals: {
                 global: 'readonly',

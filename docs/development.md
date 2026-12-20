@@ -38,6 +38,8 @@ tests/shell/                  headless Shell smoke test (not shipped)
 tools/                        pack, install, uninstall, nested session, version and
                               rules checks
 design/                       design studies: standalone HTML, open in a browser
+spikes/                       throwaway experiments that answer a question (not shipped)
+  rain/                       the Rain's drops as actors (plan decision 11)
 package.json, package-lock.json, .npmrc, eslint.config.js   ESLint (development only)
 .github/workflows/ci.yml      GitHub checks
 docs/plan/                    approved plans: the extension, and GitHub CI
@@ -107,6 +109,28 @@ it. CI runs it on every push. To release x.y.z:
 
 GNOME Shell can't reload an extension's code in place on Wayland: after a change, start
 a new nested session, or log out and in.
+
+## Spikes
+
+A spike is throwaway code that answers one question before a design is settled. It
+lives in `spikes/`, follows the same lint and rules check as the extension, and is
+never packed into it. Its results go into the research notes.
+
+The rain spike (`spikes/rain/`) measures drops drawn as actors with a water shader
+(plan decision 11). `bench.js` is shared by its two runners:
+
+- **In a window:** `spikes/rain/run.sh` runs `spike.js` in a nested Shell (needs
+  `mutter-dev-bin`), steps the drops up to 500 over about 50 seconds, and ends by
+  itself. Shell's output is also saved to `build/tmp/spike.log`, and a screenshot of
+  each stage to `build/tmp/spike-<drops>.png`. Options: `SPIKE_DROPS`, `SPIKE_LOBES`,
+  `SPIKE_RAIN` and `SPIKE_RUN` (see the script).
+- **In your own session, on your real monitors:** `spikes/rain/install.sh` installs it
+  as its own throwaway extension (`electric-dreams-rain-spike@vynn.github.io`; Electric
+  Dreams itself isn't touched). Log out and back in, then enable it: 5 seconds later it
+  covers every monitor for about 50 seconds, and any key or click stops it. Then run
+  `spikes/rain/uninstall.sh`, or it runs again at your next login. The results are the
+  `spike:` lines in Shell's log. These scripts write outside the project, so you run
+  them yourself.
 
 ## Logs
 
@@ -291,6 +315,7 @@ its main branch, not a release tag.
 | Design study `design/clock-over-aurora.html` | Runs in a browser with no console errors (2026-12-18). Worst contrast over the shader with the chosen settings, two runs with different window sizes and random fields, each over one loop of the four themes: time 5.5:1 and 7.4:1; date at 85 % opacity 4.75:1 and 5.7:1, at 90 % (chosen) 6.2:1 (second run only). 36 points sampled under each line per step; thin strokes and anti-aliasing aren't modelled |
 | Design study `design/spanning.html` | Runs in a browser with no console errors (2026-12-18). Checked by eye in Claude's browser pane: all seven layouts, span and per-monitor modes, both field layouts, and unplugging a monitor with the fade. Its arithmetic is ported to the extension (`timebase.js`, `aurora/field.js`, `clock/logic.js`) and unit-tested there; its shader is the extension's, checked by a unit test |
 | Design study `design/rain.html` (first version) | Runs in a browser with no console errors, at 30 frames a second in both Clock modes (2026-12-19, Chromium on an NVIDIA GPU). Checked by eye in Claude's browser pane at dawn, noon, dusk and night, on one and two monitors. Contrast measured over a day at one Clock position: the font Clock lowest 5.3:1 (time) and 5.1:1 (date) by day with the 45 % shade, 5.4:1 and 6.0:1 with a 60 % shade, about 12:1 at night; one reading elsewhere gave 3.7:1 for the date by day; wiped in the fog 1.0 to 1.7:1. Its drops are drawn by the shader from the time alone; they are to be rebuilt as simulated drops (plan decision 11) |
+| Rain spike `spikes/rain/` | Throwaway; lint and the rules check pass (2026-12-19). `run.sh` runs in a nested GNOME 50.1 session and ends with status 0, leaving nothing of its own; screenshots show the water bending the test scene. The session extension (`install.sh`, `uninstall.sh`) ran once in the owner's GNOME 50.1 session on two 4K screens and left nothing behind; `uninstall.sh` removed it. Stopping on a key or click hasn't been tried. Results in the research notes, "The spike for C" |
 | Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's checks for both layers and shader errors, first ran in run 50434062397 (2026-12-18), and all six jobs passed. The second-monitor step (milestone 4) passes on both since run 50538379726 (2026-12-19); the run before it failed while installing Mutter's test library, which the script now finds from the installed libmutter |
 | `tools/check-version.sh` | Passes on the repo at 0.2.0 and 0.3.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes. Monitors added from the window's menu show in windows of their own (owner, 2026-12-19) |

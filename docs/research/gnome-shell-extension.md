@@ -244,8 +244,64 @@ session (the drop layer, texture reads at neighbouring points, the frame rate wi
 drops, and that `disable()` leaves nothing). If C falls short, D next; B if both do; E
 stays the richest but riskiest.
 
-Not verified yet: that Cogl drawing from GJS works in practice (D, E); C's cost with
-hundreds of drop actors; that texture reads behave the same on a GNOME 51 desktop.
+### The spike for C (2026-12-19)
+
+`spikes/rain/` draws drops as actors in a water layer whose shader bends a plain test
+scene (stripes and a sky, not the garden). The simulation steps 30 times a second. Rain
+keeps falling at 30 spatters a second, and over each stage's drop count the oldest
+resting drops dry up, so the picture changes on every step. Drops are sized in units of
+1/800 of the primary monitor's height, so they take the same share of any screen. Each
+drop is one sprite, or three where marked (a main sprite and two lobes). It ran in the
+nested window (`run.sh`) and, as a throwaway extension, in the owner's own GNOME 50.1
+session on two side-by-side 3840×2160 screens at 120 Hz, scale 1 (`install.sh`).
+
+Measured:
+
+| Where | Drops | Sprites a drop | Actors | Frames drawn a second | Longest gap | JavaScript a step, mean (worst) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nested window, 1280×800 | 515 | 1 | 1,016 | 59.1 | not measured | 2.51 ms (5.9) |
+| Nested window, 1280×800 | 505 | 3 | 2,008 | 45.6 | not measured | 2.88 ms (5.3) |
+| Nested window, 1280×800 | 812 | 3 | 3,200 | 32.3 | not measured | 3.75 ms (9.0) |
+| Own session, two 4K screens | 500 a monitor | 1 | 2,024 | 30.3 on each | 41 ms | 1.88 ms (4.1) |
+| Own session, two 4K screens | 500 a monitor | 3 | 4,060 | 29.5 to 30.1 | 65 ms | 3.33 ms (5.8) |
+| Own session, two 4K screens | 800 a monitor | 1 | 3,192 | 22.2 to 30.6 | 168 ms | 4.96 ms (107.4) |
+
+- In the own session the drops change 30 times a second, so 30 frames drawn a second
+  means every change was shown. The time to spare shows in the primary screen's frame
+  clock: 128 ticks a second in the first stage (its full 120 Hz), 84.5 in the second
+  and 56.6 in the third, so frames were taking longer than one refresh there. The
+  nested window drew more often than the drops changed, so its figures only compare
+  with each other.
+- Shell reported a third view, at the first screen's place and at 60 Hz; this desktop
+  has a mirrored output (verification status in `docs/development.md`), which is
+  probably it. Not checked.
+- The water layer reads its own picture at neighbouring points (`cogl_sampler0`) as
+  planned: drops bend the scene, and neighbours fuse into one uneven shape (screenshots
+  from the nested window; seen on the owner's screens).
+- Hardware acceleration was reported in both.
+- Taking it down leaves nothing: every water layer was destroyed, and nothing of the
+  spike's stayed in Shell's top-level group. (In the nested window, seven labels that
+  Shell's dash adds after startup appear in that group; `js/ui/dash.js:64-66` at 50.0.)
+- `Scripting.disableHelperAutoExit()` (`js/ui/scripting.js:154`, 50.0 and 51.0) lets an
+  automation script end with status 0 where no perf helper is installed; without it,
+  Shell logs "Failed to exit helper" and exits with status 1.
+
+Analysis:
+
+- The cost follows the number of actors Shell draws, not the JavaScript (under 5 ms a
+  step on average) and not the screen size: two 4K screens, 16 times the nested window's
+  pixels, kept up with at least as many actors as the window did.
+- C holds for the Rain at about 500 drops a monitor, one sprite a drop: 30 frames a
+  second on two 4K screens with time to spare. Three sprites a drop, or 800 drops a
+  monitor, run out of time. So uneven shapes come from stretching, turning and merging.
+- The worst step at 800 drops a monitor, 107 ms, may be garbage collection after making
+  and destroying thousands of actors. Not verified; reusing a fixed set of drop actors
+  avoids it either way.
+
+Not verified yet: the garden's cost at two 4K screens (the spike's test scene is cheap;
+the first study's garden works out noise for every pixel, and again where a drop shows
+it); that texture reads behave the same on a GNOME 51 desktop; that Cogl drawing from
+GJS works in practice (D, E).
 
 ## Sources
 
@@ -262,5 +318,6 @@ hundreds of drop actors; that texture reads behave the same on a GNOME 51 deskto
 - Frame clocks per monitor: https://blogs.gnome.org/shell-dev/2020/07/02/splitting-up-the-frame-clock/
 - "Screensavers" extension review: https://extensions.gnome.org/review/76192
 - Mutter at 50.0 and 51.0 (`src/meta/meta-backend.h`, `cogl/cogl/meson.build`, `cogl/cogl/cogl-offscreen.h`, `cogl-texture-2d.h`, `cogl-framebuffer.h`, `cogl/cogl/driver/gl/cogl-pipeline-fragend-glsl.c`, `clutter/clutter/clutter-offscreen-effect.h` and `.c`, `clutter-shader-effect.c`, `clutter-texture-content.h`): https://github.com/GNOME/mutter/tree/50.0 and https://github.com/GNOME/mutter/tree/51.0
-- GNOME Shell at 50.0 and 51.0 (`js/ui/main.js`, `src/shell-glsl-effect.c` at 50.0): https://github.com/GNOME/gnome-shell/tree/50.0 and https://github.com/GNOME/gnome-shell/tree/51.0
+- GNOME Shell at 50.0 and 51.0 (`js/ui/main.js`, `js/ui/scripting.js`, `src/shell-screenshot.h`; `js/ui/dash.js` and `src/shell-glsl-effect.c` at 50.0 only): https://github.com/GNOME/gnome-shell/tree/50.0 and https://github.com/GNOME/gnome-shell/tree/51.0
+- Mutter's stage signals and views at 50.0 and 51.0 (`clutter/clutter/clutter-stage.c`, `after-paint`; `clutter-stage-view.h`, `get_layout`, `get_refresh_rate`), and the devkit (`mdk/mdk-stream.c`, `mdk-monitor.c`): same links as Mutter above
 - "Always On Display" extension review: https://extensions.gnome.org/review/73887

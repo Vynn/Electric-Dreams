@@ -160,9 +160,9 @@ arithmetic import nothing from Shell, so the unit tests run them under plain `gj
 - **Rain (a background):** rain on a window, new in milestone 4: a private garden seen
   out of focus through fogged, rainy glass, lit by the time of day, across all monitors
   like the Aurora, with an accent colour for the Clock's tint (decision 10). Its drops
-  are simulated in JavaScript and drawn as small actors that a shader turns into water
-  (decision 11). It needs hardware acceleration. Its look is settled in a design study
-  (`design/rain.html`) before it's built.
+  are simulated in JavaScript and drawn as small actors that a shader turns into water,
+  about 500 a monitor at most (decision 11). It needs hardware acceleration. Its look is
+  settled in a design study (`design/rain.html`) before it's built.
 - **Orbits:** ring groups rotated by eases or a frame callback, dots as small St.Widgets
   with a background colour, tilt through `rotation-angle-x`. Per monitor first; spanning
   later if it looks right.
@@ -189,6 +189,9 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
 - **GNOME 51:** needs a machine or VM running 51 (for example Ubuntu 26.10). Until then
   the 51 path in `compat.js` is only tested headless in CI, and the README says so.
 - **First manual test:** confirm the idle watch stays quiet while a video plays.
+- **Performance:** measured against two side-by-side 4K screens (decision 12), in the
+  owner's own session; a throwaway extension can carry a measurement there, as
+  `spikes/rain/install.sh` does.
 
 ## 9. Decisions (made)
 
@@ -244,7 +247,16 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
     it first; if it falls short, option D (drawing into one Cogl texture) is next. A
     saver may need particular hardware and be unavailable without it: the Rain needs
     hardware acceleration (`global.backend.is_rendering_hardware_accelerated()`), so it
-    doesn't run in CI, which renders in software.
+    doesn't run in CI, which renders in software. The spike (2026-12-19, `spikes/rain/`)
+    proved C: on two 4K screens, 500 drops a monitor at one sprite a drop kept 30 frames
+    a second with time to spare, while three sprites a drop, or 800 drops a monitor, ran
+    out of time (research, "The spike for C"). So the Rain keeps to about 500 drops a
+    monitor, one sprite a drop, with uneven shapes from stretching, turning and merging,
+    and it reuses a fixed set of drop actors instead of making and destroying them. The
+    garden's cost on two 4K screens is measured once the study settles how it's drawn.
+12. **Performance target (owner, 2026-12-19):** every saver is measured against two
+    side-by-side 4K screens on reasonable hardware. Figures from the nested window
+    (1280×800) are a first check only.
 
 ## 10. Milestones
 

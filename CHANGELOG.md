@@ -25,6 +25,10 @@ second monitor added and removed (2026-12-19).
     removes it.
   - Design study `design/rain.html`, first version: a garden through a rainy window,
     lit by the time of day, with the Clock as a font or wiped in the fog.
+  - A throwaway spike, `spikes/rain/`, that measures the Rain's drops drawn as actors,
+    in a nested window or in your own session. On two 4K screens, 500 drops a monitor
+    keep 30 frames a second.
+  - The plan sets the performance target: two side-by-side 4K screens.
   - `tools/nested.sh` explains how to try spanning: add monitors from the nested
     window's menu (Monitors → Add monitor).
 
