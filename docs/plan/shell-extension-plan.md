@@ -250,10 +250,20 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
     doesn't run in CI, which renders in software. The spike (2026-12-19, `spikes/rain/`)
     proved C: on two 4K screens, 500 drops a monitor at one sprite a drop kept 30 frames
     a second with time to spare, while three sprites a drop, or 800 drops a monitor, ran
-    out of time (research, "The spike for C"). So the Rain keeps to about 500 drops a
-    monitor, one sprite a drop, with uneven shapes from stretching, turning and merging,
-    and it reuses a fixed set of drop actors instead of making and destroying them. The
-    garden's cost on two 4K screens is measured once the study settles how it's drawn.
+    out of time (research, "The spike for C"). So the Rain keeps to one actor a drop,
+    with uneven shapes from a few drop images, stretching, turning and merging, and it
+    reuses its actors instead of making and destroying them. From the third rain study
+    (owner, 2026-12-20): a quarter fewer drops than that, half as wide again; the
+    garden worked out for every pixel, as the first study drew it; running drops go
+    straight down, moved sideways only by drops they meet, and keep their speed by
+    size: small ones slow when they merge, and from three times the running size they
+    are at a critical speed and sweep their path clear; trails clear all through, with
+    the fog closing in from their sides. Measured on two 4K screens with the spike, in
+    steady and in heavy rain: 30 frames a second on every screen, with time to spare
+    (research, "The third study, measured"). The budgets that hold, per monitor: 375
+    drops, 20 of them running, 200 trail pieces; actors changed only where the change
+    would show. An actor stretches along its parent's axes, so trail pieces stay
+    upright. The density and the rest of the look are tuned in the next study pass.
 12. **Performance target (owner, 2026-12-19):** every saver is measured against two
     side-by-side 4K screens on reasonable hardware. Figures from the nested window
     (1280×800) are a first check only.

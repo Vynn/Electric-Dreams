@@ -298,10 +298,60 @@ Analysis:
   and destroying thousands of actors. Not verified; reusing a fixed set of drop actors
   avoids it either way.
 
-Not verified yet: the garden's cost at two 4K screens (the spike's test scene is cheap;
-the first study's garden works out noise for every pixel, and again where a drop shows
-it); that texture reads behave the same on a GNOME 51 desktop; that Cogl drawing from
-GJS works in practice (D, E).
+The garden's cost was still open here (the spike's test scene is cheap); it was measured
+next.
+
+### The third study, measured (2026-12-20)
+
+The spike was rebuilt to run the third rain study (`design/rain.html`) as the module
+would: the study's glass shader word for word, with the garden worked out for every
+pixel and the water layer as its only texture; the study's simulation; one actor a
+drop, showing one of eight irregular drop images (St `background-image` with
+`background-size: contain`), and one a trail piece; all actors reused from pools. It
+ran in the owner's GNOME 50.1 session on the same two 4K screens, in two stages of 20
+measured seconds: steady rain with drops running sometimes, then heavy rain with drops
+running often.
+
+| Version | Stage | Frames drawn a second | Longest gap | Frame clock (of 120) | JavaScript a step, mean (worst) |
+| --- | --- | --- | --- | --- | --- |
+| Before the fixes below | Steady | 29.9 to 30.0 | 38 ms | 111.5 | 3.08 ms (5.7) |
+| Before the fixes below | Heavy | 20.4 to 30.3 | 95 ms | 47.1 | 6.55 ms (14.1) |
+| After them | Steady | 29.9 to 30.0 | 40 ms; 55 ms on the 60 Hz mirrored view | 118.8 | 2.44 ms (7.0) |
+| After them | Heavy | 29.9 to 30.0 | 40 ms | 91.9 | 4.12 ms (6.3) |
+
+The simulation itself took about 1 ms a step of those. The fixes, made in the study and
+the spike alike: on nearly full glass, rain lands on drops already there instead of
+making new ones that others must dry up for; at most 20 drops run at once on a monitor;
+trail pieces twice as long, at most 200 a monitor, and narrowed in steps instead of
+faded every frame; actors changed only where the change would show (a tenth of a pixel,
+2 % of size, a degree). Before them, heavy rain had about 70 runners at once and
+churned through hundreds of actor changes a second.
+
+Documented, checked in the sources at 50.0 and 51.0 (GNOME's GitHub mirror):
+
+- **St takes an image file for a background** from an absolute path or a URI in an
+  inline style (`_st_theme_resolve_url`, `src/st/st-theme.c:1073-1095` at 50.0,
+  `:1070-1092` at 51.0), and `background-size` takes `contain`, `cover` or lengths
+  (`src/st/st-theme-node.c:2401-2420` at 50.0, `:2382-2401` at 51.0). Seen working
+  on 50.1: the drop images show, turned and stretched.
+- **Clutter turns an actor before it scales it** (`clutter_actor_real_apply_transform`,
+  `clutter/clutter/clutter-actor.c`: rotations, then the scale, at 50.0 and 51.0), so
+  an actor stretches along its parent's axes, not its own. Stretched trail pieces must
+  stay upright; turned and stretched pieces came out as short bars across the trail.
+
+Analysis:
+
+- The garden worked out for every pixel is affordable on two 4K screens: steady rain
+  left the frame clock at 119 of 120 ticks a second. No second texture is needed.
+- What runs out of time is the number of actors changing each step, not the drawing of
+  the garden. The budgets that hold, per monitor: 375 drops, 20 of them running, 200
+  trail pieces; actors reused and only changed where the change would show.
+- In both stages the drops running sat at the cap (38 and 40 of 40), so the cap, not
+  the chance of letting go, sets how many run. To look at when the Rain's density is
+  tuned.
+
+Not verified yet: that texture reads and St background images behave the same on a
+GNOME 51 desktop; that Cogl drawing from GJS works in practice (D, E).
 
 ## Sources
 

@@ -1,38 +1,57 @@
 <!DOCTYPE html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!--
-  Design study: the Rain background, for milestone 4 ("Like tears in rain").
+  Design study: the Rain background, third version (milestone 4, "Like tears in rain").
   Open this file in a browser; it needs nothing else.
 
-  A window on a rainy day, looking out into a private garden. The glass is fogged,
-  beaded with drops, and now and then a drop runs down and leaves a clear trail. The
-  garden is out of focus behind it, lit by the time of day: dawn, an overcast day,
-  dusk, and a well-moonlit night (owner, 2026-12-19: R1 a green garden, R2 drops made
-  in the shader, R3 beads, runners and fog, R4 the Clock's tint matches the scene, R5
-  original code).
+  A window on a rainy day, looking out into a private garden, lit by the time of day:
+  dawn, an overcast day, dusk and a well-moonlit night (owner, 2026-12-19: R1 a green
+  garden, R3 drops, runners and fog, R4 the Clock's tint matches the scene, R5 original
+  code). From the owner's notes on the first version: rain spatters on the glass,
+  spreads a little and pulls back; drops that touch merge and round up again; clinging
+  drops are uneven in size and shape; past a size a drop's chance of running rises, and
+  it runs in starts and stops, leaving beads and a clear trail that fogs over again,
+  picking up drops on its way and cascading. The light in a drop is the garden seen
+  through it, wide and upside down, so it always agrees with the scene: the bright sky
+  shows at the bottom of each drop, and the moon's glow at night.
 
-  The shader is written as a Cogl snippet (RAIN_DECLARATIONS and RAIN_CODE: plain GLSL
-  1.10 / ES 1.00, no textures), as the Aurora's is, so the extension can ship the same
-  text; this page runs it with WebGL by defining Cogl's two built-ins. Everything in it
-  comes from the shared time and seed and the place in the canvas, so every monitor
-  draws its part of one picture (decision 8), and nothing is kept between frames. It is
-  written for this project; no third-party shader code is used.
+  From the notes on the second (owner, 2026-12-20): a quarter fewer drops, half as wide
+  again; the garden worked out for every pixel again, as in the first version; and more
+  to how they behave. Heavy drops creep before they let go; rain landing on a heavy
+  drop can knock it loose; a running drop stretches when fast and rounds when it
+  catches. After the spike on two 4K screens (owner, 2026-12-20): running drops go
+  straight down and change course only where they meet another drop; trails are clear
+  all through and the fog closes in from their sides; on nearly full glass, rain lands
+  on drops already there; at most 20 drops run at once on a monitor. Large runners keep
+  their speed: small ones slow when they merge and catch now and then, and from three
+  times the running size a drop is at its critical speed, never slowing, sweeping its
+  path clear.
 
-  The Clock is drawn on a 2D canvas here, laid out as the extension's Clock is (slots
-  0.6 em wide, the colon 0.32 em, the hairline and the date below), drifting as decided
-  for spanning. "Wiped in the fog" draws the same face as a mask: inside it, the glass is
-  drawn with no fog (WIPE_CODE). WIPE_CODE is only this study's way of showing the idea;
-  in the extension the Clock would need its own shader on its text, not yet checked.
+  How it's made follows plan decision 11 (option C), so the extension can follow it:
+  - The drops are simulated in plain JavaScript on the shared canvas, 30 steps a second,
+    in units where the primary monitor is 800 high (as in spikes/rain/bench.js), so they
+    take the same share of any screen, and cross seams.
+  - Each drop is one sprite, as each will be one actor: one of eight irregular drop
+    shapes, or a running drop's, turned and stretched. Trail pieces are soft sprites
+    too. They're drawn into a hidden water layer, one per monitor, composited as Clutter
+    does (premultiplied, over): trail pieces in blue, then drops in white on top. So red
+    is the water's depth and blue minus red is where a trail has cleared the fog.
+  - At most 375 drops a monitor, a quarter under the 500 the spike measured on two 4K
+    screens; past that the oldest small ones dry up. Trail pieces are capped at 200.
+  - The glass shader (GLASS_DECLARATIONS and GLASS_CODE, a Cogl snippet in GLSL 1.10)
+    works out the garden for every pixel (the first version's, GARDEN_DECLARATIONS),
+    and reads one texture, this monitor's water layer (cogl_sampler0, as the spike
+    proved in Shell). From the water's depth and slope it draws each drop as a small
+    lens: the garden behind it, wide, upside down and sharper, darker toward the rim.
+  Its cost on two 4K screens is measured with spikes/rain/, which runs the same shader,
+  drop shapes (as St background images) and counts in GNOME Shell.
 
-  Contrast is measured under the text once a second (WCAG 2 ratio, target 4.5:1): for
-  the font, the ink against the glass behind it (with the shade); wiped, the clear glass
-  inside the letters against the fogged glass at the same points, leaving out the
-  lowest tenth (drops look the same on either). "Measure a day" runs the same
-  measurement at every hour, at the Clock's current place.
+  The Clock is drawn on a 2D canvas, laid out as the extension's Clock is, drifting as
+  decided for spanning. "Wiped in the fog" draws the same face as a mask: inside it, the
+  glass is drawn with no fog. Contrast is measured under the text once a second (WCAG 2
+  ratio, target 4.5:1); "Measure a day" measures at every hour, at the Clock's place.
 
-  To compare beside the decided Clock: dark ink when the garden is bright, a 60 % shade,
-  and an actual-size view (one CSS pixel a logical pixel) for judging the drops.
-
+  "Show" can also show the water layer as the actors draw it, or the garden texture.
   Press H to hide or show the panel.
 -->
 <html lang="en">
@@ -88,7 +107,7 @@
     border: 1px solid rgb(255 255 255 / 0.18); border-radius: 6px; padding: 3px 6px;
   }
   .panel input[type=range] { padding: 0; accent-color: #8ab4ff; }
-  .panel input:disabled { opacity: 0.45; }
+  .panel input:disabled, .panel select:disabled { opacity: 0.45; }
   .panel button { padding: 5px 10px; cursor: pointer; }
   .panel select:focus-visible, .panel button:focus-visible, .panel input:focus-visible {
     outline: 2px solid #8ab4ff; outline-offset: 1px;
@@ -132,6 +151,7 @@
     <select id="zoom">
       <option value="fit" selected>The whole layout</option>
       <option value="actual">Actual size (1:1, the primary's middle)</option>
+      <option value="close">Close up (4×, the primary's middle)</option>
     </select>
   </div>
   <div class="row"><label for="tod">Time of day</label>
@@ -172,20 +192,19 @@
       <option value="0">Clear glass</option>
     </select>
   </div>
-  <div class="row"><label for="beads">Beads</label>
-    <select id="beads">
-      <option value="0.75">Many</option>
-      <option value="0.5" selected>Some</option>
-      <option value="0.25">Few</option>
-      <option value="0">None</option>
+  <div class="row"><label for="rain">Rain</label>
+    <select id="rain">
+      <option value="24">Heavy</option>
+      <option value="12" selected>Steady</option>
+      <option value="5">Light</option>
+      <option value="0">Stopped</option>
     </select>
   </div>
-  <div class="row"><label for="runs">Running drops</label>
+  <div class="row"><label for="runs">Drops run</label>
     <select id="runs">
-      <option value="1">Often</option>
-      <option value="0.5" selected>Sometimes</option>
-      <option value="0.2">Rarely</option>
-      <option value="0">Never</option>
+      <option value="28">Often</option>
+      <option value="40" selected>Sometimes</option>
+      <option value="60">Rarely</option>
     </select>
   </div>
   <div class="row"><label for="level">Brightness</label>
@@ -210,8 +229,14 @@
   <div class="row"><label for="speed">Preview speed</label>
     <select id="speed">
       <option value="1" selected>1×</option>
-      <option value="8">8×</option>
-      <option value="30">30×</option>
+      <option value="4">4×</option>
+      <option value="8">8× (the drops' most)</option>
+    </select>
+  </div>
+  <div class="row"><label for="show">Show</label>
+    <select id="show">
+      <option value="0" selected>The picture</option>
+      <option value="1">Water layer (what the drop actors draw)</option>
     </select>
   </div>
   <div class="row"><label for="guides-opt">Guides</label>
@@ -223,6 +248,7 @@
   <div class="buttons">
     <button type="button" id="measure">Measure a day</button>
     <button type="button" id="restart">Start again</button>
+    <button type="button" id="dry">Dry glass</button>
   </div>
   <div class="readout">
     <div><span>Light</span><span id="r-light">–</span></div>
@@ -230,6 +256,10 @@
     <div><span>Time text, typical</span><span id="r-time-med">–</span></div>
     <div><span>Date, lowest</span><span id="r-date">–</span></div>
     <div><span>Worst, last minute</span><span id="r-worst">–</span></div>
+    <div><span>Drops, busiest monitor</span><span id="r-drops">–</span></div>
+    <div><span>Trail pieces, busiest monitor</span><span id="r-trails">–</span></div>
+    <div><span>Running now, merges a minute</span><span id="r-runs">–</span></div>
+    <div><span>Simulation, a step</span><span id="r-sim">–</span></div>
     <div><span>Drawing (JS and GL calls)</span><span id="r-cost">–</span></div>
     <div><span>Frames drawn a second</span><span id="r-fps">–</span></div>
   </div>
@@ -246,30 +276,21 @@
 'use strict';
 
 /* =====================================================================================
- * The shader, as a Cogl snippet. Plain GLSL 1.10 / ES 1.00: no arrays, no textures,
- * loops with fixed bounds. Distances are in logical pixels (u_px converts), the garden
- * in canvas heights, so drops keep their size and the garden its shape on any monitor.
+ * The garden (the first version's, unchanged), worked out for every pixel by the glass
+ * shader below: out of focus through the fog, sharper through a drop. s is in canvas
+ * heights, y down.
  * ===================================================================================== */
-const RAIN_DECLARATIONS = `
-uniform vec2 u_size;        // this monitor's size, in pixels
-uniform vec2 u_origin;      // where it sits in the canvas, in pixels
+const GARDEN_DECLARATIONS = `
 uniform vec2 u_canvas;      // the canvas size, in pixels
-uniform float u_px;         // pixels per logical pixel
 uniform float u_time;       // seconds of motion, the same on every monitor
 uniform float u_seed;       // 0 to 1, the same on every monitor
 uniform vec3 u_sky;         // the light at this time of day: the sky low and high,
 uniform vec3 u_sky_hi;      // leaves in shade and in light, the lawn, light caught on
-uniform vec3 u_leaf;        // wet leaves, and the fog on the glass
+uniform vec3 u_leaf;        // wet leaves
 uniform vec3 u_leaf_hi;
 uniform vec3 u_lawn;
 uniform vec3 u_glint;
-uniform vec3 u_fog_col;
 uniform float u_moon;       // 1 on a moonlit night, 0 by day
-uniform float u_fog;        // how fogged the glass is, 0 to 1
-uniform float u_beads;      // how many beads gather, 0 to 1
-uniform float u_runs;       // how often drops run down, 0 (never) to 1
-uniform float u_grain_seed; // changes a few times a second
-uniform float u_level;      // overall brightness
 
 float ed_hash(vec2 p) {
   return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -291,8 +312,7 @@ float ed_fbm(vec2 p) {
           0.125 * ed_noise(p * 4.07 + 31.7)) / 0.875;
 }
 
-// The garden at s (x and y in canvas heights, y down), out of focus. sharp, 0 to 1,
-// narrows the blur: the view through a drop.
+// The garden at s, out of focus. sharp, 0 to 1, narrows the blur.
 vec3 ed_garden(vec2 s, float sharp) {
   vec2 o = vec2(u_seed * 71.0, u_seed * 37.0);
   float blur = mix(0.07, 0.03, sharp);
@@ -354,99 +374,70 @@ vec3 ed_garden(vec2 s, float sharp) {
   }
   return col;
 }
+`;
 
-// Takes a drop that covers q: n is q's place in it (-1 to 1 across), r its radius in
-// logical pixels, vis 0 or 1. Drops taken later lie on top.
-void ed_take(vec2 n, float r, float vis, inout vec2 dn, inout float dr, inout float dc) {
-  float cov = clamp((1.0 - length(n)) * r * u_px, 0.0, 1.0) * vis;
-  if (cov > 0.0) {
-    dn = n;
-    dr = r;
-    dc = cov;
-  }
+/* =====================================================================================
+ * The glass, as a Cogl snippet: the garden above, and this monitor's water layer, the
+ * one texture it reads (cogl_sampler0, as the spike proved in Shell). Distances are in
+ * logical pixels (u_px converts), the garden in canvas heights.
+ * ===================================================================================== */
+const GLASS_DECLARATIONS = GARDEN_DECLARATIONS + `
+uniform vec2 u_size;        // this monitor's size, in pixels
+uniform vec2 u_origin;      // where it sits in the canvas, in pixels
+uniform float u_px;         // pixels per logical pixel
+uniform float u_unit;       // pixels per simulation unit
+uniform vec3 u_fog_col;     // the fog's colour at this time of day
+uniform float u_fog;        // how fogged the glass is, 0 to 1
+uniform float u_grain_seed; // changes a few times a second
+uniform float u_level;      // overall brightness
+uniform float u_debug;      // 0 the picture, 1 the water layer
+
+const float ED_DEPTH = 0.42;    // the water layer's depth at a drop's edge (its sprites')
+const float ED_LENS = 0.30;     // how wide a drop sees, in canvas heights from its middle
+
+float ed_depth(vec2 uv) {
+  return texture2D(cogl_sampler0, uv).r;
 }
 
-// The glass at q, in logical pixels of the canvas: the garden through fog, beads, and
-// drops running down. fog scales the fog: 0 where the glass has been wiped.
-vec3 ed_glass(vec2 q, float fog) {
+// The glass at q (logical pixels of the canvas), wuv its place in this monitor's water
+// layer. fog scales the fog: 0 where the glass has been wiped.
+vec3 ed_glass(vec2 q, vec2 wuv, float fog) {
   float h = u_canvas.y / u_px;
-  float t = u_time;
-  vec2 o = vec2(u_seed * 113.0, u_seed * 59.0);
-  vec2 dn = vec2(0.0);
-  float dr = 1.0;
-  float dc = 0.0;
-
-  // Drops running down: one column every 90 px. Now and then its drop runs, in starts
-  // and stops, and leaves a clear trail that fogs over again.
-  float colW = 90.0;
-  float ci = floor(q.x / colW);
-  float hc = ed_hash(vec2(ci, 3.7) + o);
-  float k = t / (mix(14.0, 40.0, hc) / max(u_runs, 0.05)) + hc * 7.0;
-  float run = floor(k);
-  float u = fract(k);
-  float hr = ed_hash(vec2(ci, run) + o);
-  float y0 = h * 0.55 * hr;
-  float len = h * mix(0.25, 0.8, fract(hr * 7.3));
-  float v = clamp(u / 0.5, 0.0, 1.0);
-  float yd = y0 + len * (v - sin(25.1327 * v) / 25.1327);   // four stops on the way down
-  float xc = (ci + 0.5 + 0.3 * (fract(hr * 3.7) - 0.5)) * colW;
-  float wob = 0.05 * colW;
-  float rr = mix(4.0, 7.0, fract(hr * 5.1));
-  float on = step(0.001, u_runs) * (1.0 - smoothstep(0.5, 1.0, u));
-  float above = yd - q.y;
-  float trail = step(0.0, above) * step(y0, q.y) * on * (1.0 - smoothstep(0.0, len, above));
-  float path = xc + wob * (0.6 * sin(q.y * 0.013 + hr * 6.2832) + 0.4 * sin(q.y * 0.047 + hr * 17.0));
-  float clear = trail * (1.0 - smoothstep(rr * 0.5, rr, abs(q.x - path)));
-
-  // Beads gathering on the glass, small and large. Each grows for a while, then goes,
-  // as if it had joined another; a running drop sweeps them from its trail.
-  for (int l = 0; l < 2; l++) {
-    float big = float(l);
-    float cell = mix(18.0, 46.0, big);
-    vec2 bc = floor(q / cell);
-    vec2 bf = q / cell - bc;
-    float hb = ed_hash(bc + o + big * 19.7);
-    float grow = fract(t / mix(40.0, 140.0, fract(hb * 17.0)) + fract(hb * 9.1));
-    float r = max(mix(mix(0.07, 0.17, fract(hb * 31.0)), mix(0.09, 0.2, fract(hb * 31.0)), big) * sqrt(grow), 0.001);
-    vec2 c = 0.3 + 0.4 * vec2(ed_hash(bc + o + 2.3), ed_hash(bc + o + 5.9));
-    float here = step(hb, u_beads * mix(1.0, 0.6, big)) * step(clear, 0.2);
-    ed_take((bf - c) / vec2(r, r * 1.08), r * cell, here, dn, dr, dc);
-  }
-
-  // Small beads left along the trail.
-  float tk = floor(q.y / 11.0);
-  float ht = ed_hash(vec2(ci * 13.0 + tk, run) + o);
-  float ty = (tk + 0.5) * 11.0;
-  vec2 tc = vec2(xc + wob * (0.6 * sin(ty * 0.013 + hr * 6.2832) + 0.4 * sin(ty * 0.047 + hr * 17.0)) +
-                 (ht - 0.5) * rr, ty);
-  float tabove = yd - ty;
-  float tvis = step(rr * 1.5, tabove) * step(y0, ty) * on * (1.0 - smoothstep(0.0, len, tabove));
-  float tr = mix(1.2, 2.6, fract(ht * 23.0));
-  ed_take((q - tc) / tr, tr, step(0.2, tvis) * step(ht, 0.6), dn, dr, dc);
-
-  // The running drop itself, a little taller than wide; it shrinks away once stopped.
-  float hx = xc + wob * (0.6 * sin(yd * 0.013 + hr * 6.2832) + 0.4 * sin(yd * 0.047 + hr * 17.0));
-  float hrad = max(rr * (1.0 - smoothstep(0.5, 0.62, u)), 0.001);
-  ed_take((q - vec2(hx, yd)) / vec2(hrad, hrad * 1.3), hrad, step(0.001, u_runs), dn, dr, dc);
-
-  // The garden through the fog. Fog lifts the light toward its own colour, more low on
-  // the glass, with a fine grain of condensation.
   vec2 s = q / h;
+  vec2 o = vec2(u_seed * 113.0, u_seed * 59.0);
+
+  // The water layer: red is depth, blue over red is a trail through the fog.
+  vec4 w = texture2D(cogl_sampler0, wuv);
+  float depth = w.r;
+  float clear = clamp((w.b - w.r) / max(1.0 - w.r, 0.02), 0.0, 1.0);
+
+  // Fog lifts the light toward its own colour, more low on the glass, with a fine grain
+  // of condensation; a trail clears it, and the garden there is a little sharper.
   float f = u_fog * fog * (0.75 + 0.5 * ed_fbm(q / 240.0 + o)) * (0.85 + 0.3 * s.y);
   f = clamp(f, 0.0, 1.0) * (1.0 - clear);
-  vec3 col = ed_garden(s, 1.0 - fog);
+  vec3 col = ed_garden(s, max(1.0 - fog, 0.3 * clear));
   col = mix(col, u_fog_col, f * 0.6);
   col += (ed_hash(floor(q * u_px) + o) - 0.5) * 0.035 * f;
 
-  // A drop is a small lens: a wide view of the garden behind it, upside down and
-  // sharper (the sky at its bottom), darker at the rim, with a highlight.
-  if (dc > 0.0) {
-    vec2 c = q - dn * dr;
-    vec3 dcol = ed_garden(c / h - dn * 0.07, 1.0);
-    dcol *= 1.0 - 0.4 * smoothstep(0.5, 1.0, length(dn));
-    dcol += u_glint * 0.5 * (1.0 - smoothstep(0.0, 0.35, length(dn - vec2(-0.32, -0.4))));
-    col = mix(col, dcol, dc);
+  // A drop is a small lens. Its depth rises from its edge to its middle; rho runs from
+  // 0 in the middle to 1 at the edge, and the slope points inward. So the view through
+  // it reaches further out the nearer the edge, on the far side: the garden wide, upside
+  // down (the sky at its bottom) and sharper, a little brighter, darker at the rim where
+  // the water bends the light away.
+  float water = smoothstep(ED_DEPTH - 0.015, ED_DEPTH + 0.025, depth);
+  if (water > 0.0) {
+    vec2 d = vec2(max(0.6 * u_unit, 1.0)) / u_size;
+    vec2 slope = vec2(ed_depth(wuv + vec2(d.x, 0.0)) - ed_depth(wuv - vec2(d.x, 0.0)),
+                      ed_depth(wuv + vec2(0.0, d.y)) - ed_depth(wuv - vec2(0.0, d.y)));
+    float rho = sqrt(1.0 - clamp((depth - ED_DEPTH) / (1.0 - ED_DEPTH), 0.0, 1.0));
+    vec2 inward = slope / max(length(slope), 0.0001);
+    vec3 dcol = ed_garden(s + inward * rho * ED_LENS, 1.0) * 1.12;
+    dcol *= 1.0 - 0.6 * smoothstep(0.6, 0.98, rho);
+    col = mix(col, dcol, water);
   }
+
+  if (u_debug > 0.5)
+    col = vec3(depth) + vec3(0.15, 0.35, 0.95) * clear * (1.0 - depth) * 0.8;
   return col;
 }
 
@@ -457,13 +448,13 @@ vec3 ed_finish(vec3 col, vec2 p) {
   col = mix(col, ov, 0.05);
   vec2 c = (p + u_origin) / u_canvas;
   float v = length((c - 0.5) * 2.0) / 1.41421;
-  return col * (1.0 - 0.4 * clamp((v - 0.5) / 0.5, 0.0, 1.0)) * u_level;
+  return col * (1.0 - 0.4 * clamp((v - 0.5) / 0.5, 0.0, 1.0)) * (u_debug > 0.5 ? 1.0 : u_level);
 }
 `;
 
-const RAIN_CODE = `
+const GLASS_CODE = `
 vec2 p = cogl_tex_coord_in[0].xy * u_size;   // this monitor's pixels
-vec3 col = ed_glass((p + u_origin) / u_px, 1.0);
+vec3 col = ed_glass((p + u_origin) / u_px, cogl_tex_coord_in[0].xy, 1.0);
 cogl_color_out = vec4(ed_finish(col, p), 1.0);
 `;
 
@@ -471,7 +462,7 @@ cogl_color_out = vec4(ed_finish(col, p), 1.0);
 // Clock's mask is (ed_mask, from the page's wrapper). Not for shipping as it is.
 const WIPE_CODE = `
 vec2 p = cogl_tex_coord_in[0].xy * u_size;
-vec3 col = ed_glass((p + u_origin) / u_px, 0.0);
+vec3 col = ed_glass((p + u_origin) / u_px, cogl_tex_coord_in[0].xy, 0.0);
 cogl_color_out = vec4(ed_finish(col, p) * ed_mask, ed_mask);
 `;
 
@@ -603,35 +594,409 @@ function faceAt(plan, t) {
 }
 const colonOpacity = (t) => 0.35 + 0.5 * swing(t, 2);
 
+/* =====================================================================================
+ * The drops: a simulation in plain JavaScript, in units where the primary monitor is
+ * 800 high, stepped 30 times a second. Nothing here draws; the sprites come after.
+ * ===================================================================================== */
+const UNIT_H = 800;              // the primary monitor's height, in units
+const STEP = 1 / 30;             // seconds a step
+const MAX_STEPS = 8;             // most steps a frame, when previewing faster
+const DROPS_A_MONITOR = 375;     // a quarter under the 500 the spike measured (owner, 2026-12-20)
+const RUNNING_A_MONITOR = 20;    // drops running at once; others wait, growing
+const TRAILS_A_MONITOR = 200;    // trail pieces
+const SHAPES = 8;                // irregular shapes for clinging drops
+const SPREAD = 0.06;             // seconds: a spatter spreads, then pulls back
+const SETTLE = 0.16;             // seconds: a merged drop rounds up again
+const FOG_RETURN = 24;           // seconds for a trail to fog over again
+const TRAIL_STEP = 18;           // units between trail pieces
+const PREWARM = 20;              // seconds of rain on the glass before the first frame
+const GRID = 48;                 // units: the cells drops are looked up in
+const CREEP = 2.2;               // units a second: the most a heavy clinging drop creeps
+const FULL = 0.9;                // past this share of the budget, rain lands on drops
+const RUN_SLOW = 1.5;            // below this many times the running size, a merge slows a
+                                 // runner by its share of the water, and it may catch
+const RUN_CRIT = 3;              // from this many times, a runner is at its critical speed:
+                                 // it never slows, never catches, and sweeps its path clear
+
+// A drop's radius from its water, in units: half as wide again as the second version's
+// (owner, 2026-12-20).
+const radiusOf = (m) => Math.sqrt(m) * 1.35;
+
+// A small seeded random generator, so a seed gives the same drop shapes.
+function rng(a) {
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const sim = {
+  drops: [], trails: [], monitors: [], width: 0, height: 0,
+  rainDue: 0, runMass: 40, rain: 12,
+  merges: [], kicks: 0, stepMs: 0,
+};
+
+// The canvas and monitors in units, from the layout (logical pixels). Each monitor
+// also keeps, from the last step, its clinging drops and how many drops run on it.
+function simLayout(ms, canvas, primary) {
+  const k = UNIT_H / primary.h;
+  sim.k = k;
+  sim.width = canvas.w * k;
+  sim.height = canvas.h * k;
+  sim.monitors = ms.map((m) => ({ x: (m.x - canvas.x) * k, y: (m.y - canvas.y) * k, w: m.w * k, h: m.h * k,
+    here: [], running: 0 }));
+  sim.area = sim.monitors.reduce((a, m) => a + m.w * m.h, 0);
+}
+
+function simReset() {
+  sim.drops = [];
+  sim.trails = [];
+  sim.rainDue = 0;
+  sim.merges = [];
+  for (const mon of sim.monitors) { mon.here = []; mon.running = 0; }
+}
+
+const within = (mon, x, y) => x >= mon.x && x < mon.x + mon.w && y >= mon.y && y < mon.y + mon.h;
+const monitorOf = (x, y) => sim.monitors.find((mon) => within(mon, x, y));
+
+function addDrop(x, y, m, extra) {
+  const d = {
+    x, y, m, age: 0, shape: Math.floor(Math.random() * SHAPES), turn: Math.random() * Math.PI * 2,
+    stretch: 0.85 + Math.random() * 0.3, running: false, vy: 0, stall: 0,
+    sinceBead: 0, tx: x, ty: y, squash: 0, axis: 0, squashAge: 1, dry: false, dead: false,
+  };
+  if (extra) Object.assign(d, extra);
+  sim.drops.push(d);
+  return d;
+}
+
+function startRun(d) {
+  const mon = monitorOf(d.x, d.y);
+  if (mon && mon.running >= RUNNING_A_MONITOR) return false;   // it waits its turn
+  if (mon) mon.running++;
+  d.running = true;
+  d.vy = 0;
+  d.stall = 0;
+  d.tx = d.x;
+  d.ty = d.y;
+  d.sinceBead = 0;
+  return true;
+}
+
+// A raindrop hits: one drop, and a few small ones splashed around it. On glass that is
+// nearly full (past FULL of its budget) it lands more and more often on a drop already
+// there, as on a real window, instead of making new drops that others must dry up for.
+function spatter() {
+  let pick = Math.random() * sim.area, mon = sim.monitors[0];
+  for (const m of sim.monitors) { pick -= m.w * m.h; if (pick <= 0) { mon = m; break; } }
+  const m = 2.5 + 24 * Math.random() ** 2.2;
+  const full = clamp((mon.here.length / DROPS_A_MONITOR - FULL) / (1 - FULL), 0, 1);
+  if (mon.here.length && Math.random() < full) {
+    const d = mon.here[Math.floor(Math.random() * mon.here.length)];
+    if (!d.dead && !d.dry) {
+      d.m += m;
+      d.squash = Math.min(0.55, d.squash + 0.2);
+      d.squashAge = 0;
+      knock(d, true);
+      return;
+    }
+  }
+  const x = mon.x + Math.random() * mon.w, y = mon.y + Math.random() * mon.h;
+  addDrop(x, y, m);
+  const r = radiusOf(m);
+  const bits = Math.floor(Math.random() * 4.5);
+  for (let i = 0; i < bits; i++) {
+    const a = Math.random() * Math.PI * 2, dist = r * (1.4 + Math.random() * 2.4);
+    addDrop(x + Math.cos(a) * dist, y + Math.sin(a) * dist, 0.25 + Math.random() * 1.6);
+  }
+}
+
+// How much a runner of mass m still slows and wavers: 1 below RUN_SLOW times the running
+// size, 0 from RUN_CRIT times (critical speed), easing between.
+const slowing = (m) => 1 - clamp((m / sim.runMass - RUN_SLOW) / (RUN_CRIT - RUN_SLOW), 0, 1);
+
+// The knock: a fresh raindrop joining a heavy drop can set it off.
+function knock(d, hit) {
+  const runM = sim.runMass;
+  if (hit && !d.running && d.m > 0.7 * runM &&
+      Math.random() < 0.3 + 0.5 * clamp((d.m / runM - 0.7) / 0.6, 0, 1) && startRun(d))
+    sim.kicks++;
+}
+
+// Drops by grid cell, for finding the ones that touch.
+const cellKey = (i, j) => i * 100003 + j;
+function gridOf(items) {
+  const grid = new Map();
+  for (const it of items) {
+    const k = cellKey(Math.floor(it.x / GRID), Math.floor(it.y / GRID));
+    let list = grid.get(k);
+    if (!list) grid.set(k, (list = []));
+    list.push(it);
+  }
+  return grid;
+}
+
+function simStep(dt) {
+  const t0 = performance.now();
+  const runM = sim.runMass;
+
+  // Rain falls at its rate per 800 × 800 units of screen.
+  sim.rainDue += dt * sim.rain * sim.area / (UNIT_H * UNIT_H);
+  for (; sim.rainDue >= 1; sim.rainDue--) spatter();
+
+  for (const d of sim.drops) {
+    if (d.dead) continue;
+    d.age += dt;
+    d.squashAge += dt;
+    if (d.dry) {   // drying up: it shrinks away in about a second
+      d.m -= dt * Math.max(4, d.m * 3);
+      if (d.m < 0.2) d.dead = true;
+      continue;
+    }
+    if (!d.running) {
+      // A heavy drop creeps down a little before it lets go...
+      d.y += dt * CREEP * clamp((d.m / runM - 0.6) / 0.4, 0, 1);
+      // ...and past the size, it has an ever higher chance of letting go.
+      if (d.m > runM && Math.random() < dt * 0.45 * (d.m / runM - 1) ** 1.3) startRun(d);
+    }
+    if (d.running) {
+      // Straight down, faster the heavier it is, up to its critical speed. Small ones
+      // now and then catch on the glass for a moment; from RUN_SLOW they catch less, and
+      // from RUN_CRIT never. Only another drop it meets moves it sideways (see merge()).
+      const s = slowing(d.m);
+      if (d.stall > 0) {
+        d.stall -= dt;
+        d.vy *= 0.5;
+      } else {
+        const top = 16 + 34 * clamp((d.m - 0.5 * runM) / (RUN_CRIT * runM - 0.5 * runM), 0, 1);
+        d.vy += (top - d.vy) * Math.min(1, dt * 3);
+        if (Math.random() < dt * 0.4 * s) d.stall = 0.15 + Math.random() * 0.6;
+      }
+      const dy = d.vy * dt;
+      d.y += dy;
+      // It leaves small beads behind it, more when it's fast; at critical speed none,
+      // as it sweeps its path clear...
+      const fast = clamp(d.vy / 40, 0, 1);
+      d.sinceBead += dy * s;
+      if (d.sinceBead > (5 + Math.random() * 8) / (0.6 + 0.8 * fast)) {
+        d.sinceBead = 0;
+        const b = Math.min(d.m * 0.04, 1.4) + 0.15 * Math.random();
+        d.m -= b;
+        const r = radiusOf(d.m);
+        addDrop(d.x + (Math.random() - 0.5) * r * 0.8, d.y - r * 1.1, b);
+      }
+      // ...and a trail clear of fog, narrower than itself (w is half its width). Every
+      // piece runs straight down; where a merge moved the drop sideways, the next piece
+      // starts at its new place, leaving a small kink. (An actor scales along its
+      // parent's axes after turning, so in Shell only upright pieces stretch cleanly.)
+      if (Math.abs(d.y - d.ty) > TRAIL_STEP || Math.abs(d.x - d.tx) > 0.5) {
+        sim.trails.push({ x0: d.tx, y0: d.ty, x1: d.tx, y1: d.y, w: radiusOf(d.m) * (1 - 0.2 * s), life: 1 });
+        d.tx = d.x;
+        d.ty = d.y;
+      }
+      if (d.m < 0.45 * runM) {   // too small to go on: it clings again
+        d.running = false;
+        d.vy = 0;
+        d.age = Math.min(d.age, 0.2);
+      }
+      if (d.y - radiusOf(d.m) > sim.height) d.dead = true;
+    }
+  }
+
+  merge(gridOf(sim.drops));
+
+  // Within budget: the oldest small drops dry up first, then the oldest of any. Each
+  // monitor keeps its clinging drops and its count of running ones for the next step.
+  for (const mon of sim.monitors) {
+    mon.here = [];
+    mon.running = 0;
+  }
+  for (const d of sim.drops) {
+    if (d.dead || d.dry) continue;
+    const mon = monitorOf(d.x, d.y);
+    if (!mon) continue;
+    if (d.running) mon.running++;
+    else mon.here.push(d);
+  }
+  for (const mon of sim.monitors) {
+    let over = mon.here.length + mon.running - DROPS_A_MONITOR;
+    for (const small of [true, false]) {
+      for (const d of mon.here) {
+        if (over <= 0) break;
+        if (d.dry || (small && d.m > runM * 0.25)) continue;
+        d.dry = true;
+        over--;
+      }
+    }
+    mon.here = mon.here.filter((d) => !d.dry);
+  }
+
+  // Trails fog over again; the oldest go first past the cap.
+  for (const tr of sim.trails) tr.life -= dt / FOG_RETURN;
+  sim.trails = sim.trails.filter((tr) => tr.life > 0);
+  for (const mon of sim.monitors) {
+    const here = sim.trails.filter((tr) => within(mon, tr.x1, tr.y1));
+    for (let i = 0; i < here.length - TRAILS_A_MONITOR; i++) here[i].life = 0;
+  }
+  sim.trails = sim.trails.filter((tr) => tr.life > 0);
+  sim.drops = sim.drops.filter((d) => !d.dead);
+  sim.stepMs = sim.stepMs * 0.95 + (performance.now() - t0) * 0.05;
+}
+
+// Drops that touch merge. A running drop takes in what it meets and runs on: a small
+// one slows by its share of the water, is moved a little toward it and stretches; from
+// RUN_SLOW times the running size that fades, and from RUN_CRIT it keeps its speed and
+// course and takes in everything across a wider band. Between clinging ones the bigger
+// takes the smaller, stretches toward it, then rounds up again. Rain landing on a drop
+// near its size can knock it loose. grid: the drops by cell, from this step (moved drops
+// are still found, as the search covers the cells around).
+function merge(grid) {
+  const now = performance.now();
+  for (const d of sim.drops) {
+    if (d.dead) continue;
+    const ci = Math.floor(d.x / GRID), cj = Math.floor(d.y / GRID);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const list = grid.get(cellKey(ci + i, cj + j));
+      if (!list) continue;
+      for (const o of list) {
+        if (o === d || o.dead || d.dead) continue;
+        const ra = radiusOf(d.m), rb = radiusOf(o.m);
+        const dist = Math.hypot(d.x - o.x, d.y - o.y);
+        const runner = d.running ? d : o.running ? o : null;
+        const sweep = runner ? 0.25 * (1 - slowing(runner.m)) : 0;   // a wider band at speed
+        if (dist > (0.8 + sweep) * (ra + rb)) continue;
+        const [keep, gone] = d.running !== o.running ? (d.running ? [d, o] : [o, d]) : (d.m >= o.m ? [d, o] : [o, d]);
+        const m = keep.m + gone.m;
+        const hit = Math.min(keep.age, gone.age) < 0.12 && Math.max(keep.age, gone.age) > 0.5;
+        let pulse = 1;
+        if (keep.running) {
+          const s = slowing(m);   // by its size after the merge: a merge can make it critical
+          keep.x = (keep.x * keep.m + gone.x * gone.m * 0.5 * s) / (keep.m + gone.m * 0.5 * s);
+          keep.vy *= 1 - s * (gone.m / m);
+          pulse = 0.5 * s;
+        } else {
+          keep.x = (keep.x * keep.m + gone.x * gone.m) / m;
+          keep.y = (keep.y * keep.m + gone.y * gone.m) / m;
+        }
+        keep.axis = Math.atan2(gone.y - keep.y, gone.x - keep.x);
+        keep.squash = pulse * Math.min(0.55, (dist + rb) / Math.max(radiusOf(m), 0.5) * 0.35);
+        keep.squashAge = 0;
+        keep.m = m;
+        keep.dry = false;
+        gone.dead = true;
+        sim.merges.push(now);
+        knock(keep, hit);
+      }
+    }
+  }
+  while (sim.merges.length && now - sim.merges[0] > 60000) sim.merges.shift();
+}
+
+/* =====================================================================================
+ * The drop shapes: what each drop's actor would show. Eight irregular clinging drops,
+ * a running drop, and a soft trail piece, each a 128-pixel cell. Their alpha is the
+ * water's depth: a dome from ED_DEPTH at the edge to 1 in the middle, and outside the
+ * edge a short skirt that lets close drops reach for each other.
+ * ===================================================================================== */
+const CELL = 128;
+const DEPTH = 0.42;               // ED_DEPTH in the shader
+const CELLS = SHAPES + 2;         // the running drop's cell, then the trail's
+const EDGE = 0.5;                 // a clinging drop's edge, in half-cells: the sprite is
+                                  // drawn at twice the drop's radius each way
+
+function smin(a, b, k) {
+  const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1);
+  return b + (a - b) * h - k * h * (1 - h);
+}
+
+function makeAtlas() {
+  const c = document.createElement('canvas');
+  c.width = CELL * CELLS;
+  c.height = CELL;
+  const g = c.getContext('2d');
+  const img = g.createImageData(c.width, c.height);
+  const rand = rng(Math.floor(seed * 1e9));
+  for (let i = 0; i < CELLS; i++) {
+    // Lobes as circles (x, y, r) in half-cells, y down; blended into one smooth shape.
+    let lobes;
+    if (i < SHAPES) {
+      const main = { x: (rand() - 0.5) * 0.06, y: (rand() - 0.5) * 0.06, r: EDGE * (0.82 + rand() * 0.12) };
+      lobes = [main];
+      const n = 2 + Math.floor(rand() * 3);
+      for (let k = 0; k < n; k++) {
+        // Within the cell: offset, radius and the skirt (0.3) stay under 1.
+        const a = rand() * Math.PI * 2, r = EDGE * (0.35 + rand() * 0.35);
+        const off = EDGE * (0.3 + rand() * 0.35);
+        lobes.push({ x: Math.cos(a) * off, y: Math.sin(a) * off, r });
+      }
+    } else if (i === SHAPES) {   // running: a round head low down, a short tail above
+      lobes = [{ x: 0, y: 0.12, r: EDGE * 0.95 }, { x: 0, y: -0.14, r: EDGE * 0.6 }, { x: 0, y: -0.36, r: EDGE * 0.3 }];
+    }
+    for (let py = 0; py < CELL; py++) for (let px = 0; px < CELL; px++) {
+      const x = (px + 0.5) / CELL * 2 - 1, y = (py + 0.5) / CELL * 2 - 1;
+      let a;
+      if (lobes) {
+        let sd = Infinity;
+        for (const l of lobes) sd = smin(sd === Infinity ? 9 : sd, Math.hypot(x - l.x, y - l.y) - l.r, 0.12);
+        if (sd < 0) {
+          const u = clamp(-sd / (EDGE * 0.85), 0, 1);
+          a = DEPTH + (1 - DEPTH) * (1 - (1 - u) ** 2);
+        } else {
+          a = DEPTH * (1 - clamp(sd / 0.3, 0, 1)) ** 2.2;
+        }
+      } else {
+        // The trail piece: clear all through its middle, soft at its sides, with short
+        // soft ends that lie under the next piece's clear middle, so pieces join without
+        // a seam and overlaps never show.
+        // Upright: along is up and down, across is side to side.
+        const across = 1 - clamp((Math.abs(x) - 0.2) / 0.8, 0, 1);
+        const along = 1 - clamp((Math.abs(y) - 0.75) / 0.25, 0, 1);
+        a = (across * across * (3 - 2 * across)) * (along * along * (3 - 2 * along));
+      }
+      const o = (py * c.width + i * CELL + px) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = 255;
+      img.data[o + 3] = Math.round(clamp(a, 0, 1) * 255);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
 /* ---------- state ---------- */
 const state = {
-  layout: 'one', zoom: 'fit', tod: 'now', hour: 12, clock: 'font', inkDay: 'light', shade: 'shade', fog: 0.65, beads: 0.5,
-  runs: 0.5, level: 0.75, reduced: false, fps: 30, speed: 1, guides: false,
+  layout: 'one', zoom: 'fit', tod: 'now', hour: 12, clock: 'font', inkDay: 'light', shade: 'shade', fog: 0.65,
+  level: 0.75, reduced: false, fps: 30, speed: 1, guides: false, show: 0,
 };
 let simTime = 0;           // seconds of motion, scaled by preview speed (and reduced motion)
+let simDue = 0;            // seconds of simulation not yet stepped
 let shownAt = 0;
 let lastReal = performance.now();
 let lastDraw = 0;
 let fastStart = { real: performance.now(), hour: 0 };
 let view = null;
 
-/* ---------- WebGL: runs the Cogl snippets by naming their two built-ins ---------- */
+/* ---------- WebGL: runs the Cogl snippets by naming their built-ins ---------- */
 const glCanvas = document.getElementById('gl');
 const gl = glCanvas.getContext('webgl', { antialias: false, alpha: true, premultipliedAlpha: true });
-const VERT = `
+// To the page: the top-left origin, as Cogl's. Into a texture: rows from the top, so
+// the texture's first row is the picture's top, as Clutter's offscreen textures are.
+const VERT = (toTexture) => `
 attribute vec2 a_pos;
 varying vec2 v_uv;
 void main() {
-  v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);   // top-left origin, as Cogl's
+  v_uv = vec2(a_pos.x * 0.5 + 0.5, ${toTexture ? 'a_pos.y * 0.5 + 0.5' : '0.5 - a_pos.y * 0.5'});
   gl_Position = vec4(a_pos, 0.0, 1.0);
 }`;
-const fragment = (code, mask) => `
+const fragment = (decl, code, samplers, mask) => `
 precision highp float;
 varying vec2 v_uv;
 vec4 cogl_tex_coord_in[1];
 vec4 cogl_color_out;
+${Array.from({ length: samplers }, (_, i) => `uniform sampler2D cogl_sampler${i};`).join('\n')}
 ${mask ? 'uniform sampler2D u_mask;\nuniform vec2 u_page;\nuniform vec4 u_mask_rect;' : ''}
-${RAIN_DECLARATIONS}
+${decl}
 void main() {
   cogl_tex_coord_in[0] = vec4(v_uv, 0.0, 1.0);
   ${mask ? `vec2 ed_mu = (vec2(gl_FragCoord.x, u_page.y - gl_FragCoord.y) - u_mask_rect.xy) / u_mask_rect.zw;
@@ -646,28 +1011,80 @@ function compile(type, src) {
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
   return s;
 }
-const UNIFORMS = ['u_size', 'u_origin', 'u_canvas', 'u_px', 'u_time', 'u_seed', 'u_sky', 'u_sky_hi',
-  'u_leaf', 'u_leaf_hi', 'u_lawn', 'u_glint', 'u_fog_col', 'u_moon', 'u_fog', 'u_beads', 'u_runs',
-  'u_grain_seed', 'u_level', 'u_mask', 'u_page', 'u_mask_rect'];
-function program(code, mask) {
+const UNIFORMS = ['u_size', 'u_origin', 'u_canvas', 'u_px', 'u_unit', 'u_time', 'u_seed', 'u_sky', 'u_sky_hi',
+  'u_leaf', 'u_leaf_hi', 'u_lawn', 'u_glint', 'u_fog_col', 'u_moon', 'u_fog', 'u_grain_seed', 'u_level', 'u_debug',
+  'cogl_sampler0', 'cogl_sampler1', 'u_mask', 'u_page', 'u_mask_rect', 'u_fb', 'u_atlas'];
+function link(vs, fs) {
   const p = gl.createProgram();
-  gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
-  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fragment(code, mask)));
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
   const U = {};
   for (const n of UNIFORMS) U[n] = gl.getUniformLocation(p, n);
   return { p, U, aPos: gl.getAttribLocation(p, 'a_pos') };
 }
-const rainProg = program(RAIN_CODE, false);
-const wipeProg = program(WIPE_CODE, true);
-gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+const glassProg = link(VERT(false), fragment(GLASS_DECLARATIONS, GLASS_CODE, 1, false));
+const wipeProg = link(VERT(false), fragment(GLASS_DECLARATIONS, WIPE_CODE, 1, true));
+
+// The drop actors, as St would draw them: each a textured quad, premultiplied, over.
+const spriteProg = (() => {
+  const p = link(`
+attribute vec2 a_pos;
+attribute vec2 a_uv;
+attribute vec4 a_col;
+uniform vec2 u_fb;
+varying vec2 v_uv;
+varying vec4 v_col;
+void main() {
+  v_uv = a_uv;
+  v_col = a_col;
+  gl_Position = vec4(a_pos / u_fb * 2.0 - 1.0, 0.0, 1.0);
+}`, `
+precision mediump float;
+uniform sampler2D u_atlas;
+varying vec2 v_uv;
+varying vec4 v_col;
+void main() {
+  gl_FragColor = v_col * texture2D(u_atlas, v_uv).a;
+}`);
+  p.aUv = gl.getAttribLocation(p.p, 'a_uv');
+  p.aCol = gl.getAttribLocation(p.p, 'a_col');
+  return p;
+})();
+
+const quadBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
 gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-const maskTex = gl.createTexture();
-gl.bindTexture(gl.TEXTURE_2D, maskTex);
-for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
-  [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
-  gl.texParameteri(gl.TEXTURE_2D, k, v);
+const spriteBuf = gl.createBuffer();
+
+function texture(filter) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter],
+    [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+    gl.texParameteri(gl.TEXTURE_2D, k, v);
+  return t;
+}
+// A texture with a framebuffer to draw into, RGBA 8 bits as Clutter's offscreen ones.
+function target(w, h) {
+  const tex = texture(gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { tex, fb, w, h };
+}
+function dropTarget(t) {
+  if (!t) return;
+  gl.deleteTexture(t.tex);
+  gl.deleteFramebuffer(t.fb);
+}
+
+const atlasTex = texture(gl.LINEAR);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, makeAtlas());
+const maskTex = texture(gl.LINEAR);
 
 /* ---------- the Clock, drawn on a 2D canvas ---------- */
 const inkCanvas = document.getElementById('ink');
@@ -823,17 +1240,20 @@ function build() {
   const left = panel.hidden ? 0 : PANEL_SPACE;
   const availW = innerWidth - left - 2 * ROOM, availH = innerHeight - 2 * ROOM;
   // Fit: the whole layout in the window. Actual size: one CSS pixel a logical pixel,
-  // centred on the primary monitor's middle; the rest runs off the window.
-  const actual = state.zoom === 'actual';
-  const scale = actual ? 1 : Math.min(availW / canvas.w, availH / canvas.h);
+  // centred on the primary monitor's middle; the rest runs off the window. Close up:
+  // four CSS pixels a logical pixel, to look at the drops.
+  const actual = state.zoom !== 'fit';
+  const scale = state.zoom === 'close' ? 4 : actual ? 1 : Math.min(availW / canvas.w, availH / canvas.h);
+  if (view) for (const s of view.screens) dropTarget(s.water);
   view = {
     ms, primary, canvas, scale, area: largestCovered(ms, primary),
-    ox: actual ? left + availW / 2 + ROOM - (primary.x + primary.w / 2)
+    ox: actual ? left + availW / 2 + ROOM - (primary.x + primary.w / 2) * scale
       : left + ROOM + (availW - canvas.w * scale) / 2 - canvas.x * scale,
-    oy: actual ? innerHeight / 2 - (primary.y + primary.h / 2)
+    oy: actual ? innerHeight / 2 - (primary.y + primary.h / 2) * scale
       : ROOM + (availH - canvas.h * scale) / 2 - canvas.y * scale,
   };
   framesEl.replaceChildren();
+  const dpr = window.devicePixelRatio || 1;
   view.screens = ms.map((m) => {
     const frame = document.createElement('div');
     frame.className = 'frame';
@@ -844,13 +1264,21 @@ function build() {
       w: m.w * scale - 2 * INSET, h: m.h * scale - 2 * INSET };
     place(screen, r);
     framesEl.append(frame, screen);
-    return { m, r };
+    // This monitor's water layer, at its size on the page: only the part in the window,
+    // so a close-up doesn't make a huge texture.
+    const vx0 = Math.max(r.x, 0), vy0 = Math.max(r.y, 0);
+    const vx1 = Math.min(r.x + r.w, innerWidth), vy1 = Math.min(r.y + r.h, innerHeight);
+    const x0 = Math.round(vx0 * dpr), y0 = Math.round(vy0 * dpr);
+    const w = Math.max(1, Math.round(vx1 * dpr) - x0), h = Math.max(1, Math.round(vy1 * dpr) - y0);
+    return { m, r, x0, y0, w, h, visible: vx1 > vx0 && vy1 > vy0, water: target(w, h) };
   });
-  const dpr = window.devicePixelRatio || 1;
   for (const c of [glCanvas, inkCanvas]) {
     c.width = Math.round(innerWidth * dpr);
     c.height = Math.round(innerHeight * dpr);
   }
+  const oldK = sim.k;
+  simLayout(ms, canvas, primary);
+  if (oldK && oldK !== sim.k) simReset();
   plan();
   drawGuides();
 }
@@ -909,14 +1337,11 @@ const onScreen = (x, y, dpr) => view.screens.some((s) => x / dpr >= s.r.x && x /
 
 /* ---------- drawing ---------- */
 const sortNum = (a) => a.sort((x, y) => x - y);
-let lastMeasure = null;
 let costMs = 0;
+let counts = { drops: 0, trails: 0 };
 
-function setUniforms(P, light, t) {
+function setLight(P, light, t) {
   const U = P.U;
-  gl.useProgram(P.p);
-  gl.enableVertexAttribArray(P.aPos);
-  gl.vertexAttribPointer(P.aPos, 2, gl.FLOAT, false, 0, 0);
   gl.uniform1f(U.u_time, t);
   gl.uniform1f(U.u_seed, seed);
   gl.uniform3fv(U.u_sky, light.sky);
@@ -927,11 +1352,106 @@ function setUniforms(P, light, t) {
   gl.uniform3fv(U.u_glint, light.glint);
   gl.uniform3fv(U.u_fog_col, light.fog);
   gl.uniform1f(U.u_moon, light.moon);
-  gl.uniform1f(U.u_fog, state.fog);
-  gl.uniform1f(U.u_beads, state.beads);
-  gl.uniform1f(U.u_runs, state.runs);
-  gl.uniform1f(U.u_grain_seed, Math.floor(t / 0.2) % 97);
-  gl.uniform1f(U.u_level, state.level);
+}
+function useQuad(P) {
+  gl.useProgram(P.p);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.enableVertexAttribArray(P.aPos);
+  gl.vertexAttribPointer(P.aPos, 2, gl.FLOAT, false, 0, 0);
+}
+
+// One sprite: a cell of the atlas, centred at x, y (pixels of the water layer), half
+// sizes hx and hy, turned by the 2 × 2 matrix [a, b; c, d], in colour col.
+function pushSprite(out, cellIndex, x, y, M, col) {
+  const u0 = cellIndex / CELLS, u1 = (cellIndex + 1) / CELLS;
+  const corners = [[-1, -1, u0, 0], [1, -1, u1, 0], [1, 1, u1, 1], [-1, -1, u0, 0], [1, 1, u1, 1], [-1, 1, u0, 1]];
+  for (const [cx, cy, u, v] of corners)
+    out.push(x + M[0] * cx + M[1] * cy, y + M[2] * cx + M[3] * cy, u, v, col[0], col[1], col[2], col[3]);
+}
+// The matrix for a sprite: scale (sx, sy) after turning by `turn`, then a squash along
+// `axis` (a merge settling): what an actor's scale, rotation and a pivot would give.
+function spriteMatrix(sx, sy, turn, squash, axis) {
+  const c = Math.cos(turn), s = Math.sin(turn);
+  let M = [c * sx, -s * sy, s * sx, c * sy];
+  if (squash > 0.001) {
+    const ca = Math.cos(axis), sa = Math.sin(axis), e = 1 + squash, f = 1 / Math.sqrt(1 + squash);
+    // Q = R(axis) diag(e, f) R(-axis)
+    const Q = [ca * ca * e + sa * sa * f, ca * sa * (e - f), ca * sa * (e - f), sa * sa * e + ca * ca * f];
+    M = [Q[0] * M[0] + Q[1] * M[2], Q[0] * M[1] + Q[1] * M[3], Q[2] * M[0] + Q[3] * M[2], Q[2] * M[1] + Q[3] * M[3]];
+  }
+  return M;
+}
+
+// The water layer for one monitor: trail pieces in blue, then the drops in white.
+function drawWater(s, S) {
+  const k = view.scale;
+  const toPx = (u) => u / sim.k;   // units to logical pixels
+  const ox = (view.ox + view.canvas.x * k) * window.devicePixelRatio - s.x0;
+  const oy = (view.oy + view.canvas.y * k) * window.devicePixelRatio - s.y0;
+  const unit = S / sim.k;          // device pixels a unit
+  const inside = (x, y, r) => x + r > 0 && x - r < s.w && y + r > 0 && y - r < s.h;
+  const v = [];
+  let trails = 0, drops = 0;
+  for (const tr of sim.trails) {
+    const x0 = ox + toPx(tr.x0) * S, y0 = oy + toPx(tr.y0) * S, x1 = ox + toPx(tr.x1) * S, y1 = oy + toPx(tr.y1) * S;
+    const len = Math.hypot(x1 - x0, y1 - y0), w = tr.w * unit;
+    if (!inside((x0 + x1) / 2, (y0 + y1) / 2, len + w)) continue;
+    // The fog closes in from the trail's sides: it narrows as it goes, rather than
+    // fading, so where pieces overlap the glass is no clearer.
+    const narrow = Math.sqrt(tr.life);
+    pushSprite(v, SHAPES + 1, (x0 + x1) / 2, (y0 + y1) / 2,
+      spriteMatrix(w * narrow, len / 2 + w * 0.6, 0, 0, 0), [0, 0, 1, 1]);
+    trails++;
+  }
+  for (const d of sim.drops) {
+    const spread = 1 + 0.45 * Math.exp(-d.age / SPREAD);   // landing: spread, then pulled back
+    const r = radiusOf(d.m) * spread * unit;
+    const x = ox + toPx(d.x) * S, y = oy + toPx(d.y) * S;
+    const half = r / EDGE;
+    if (!inside(x, y, half * 1.6)) continue;
+    const squash = d.squash * Math.exp(-d.squashAge / SETTLE);
+    let M;
+    if (d.running) {
+      const fast = clamp(d.vy / 40, 0, 1);
+      const sy = 1.0 + 0.4 * fast;   // long when fast, round when it catches
+      M = spriteMatrix(half / Math.sqrt(sy), half * sy, 0, squash, d.axis);
+      pushSprite(v, SHAPES, x, y, M, [1, 1, 1, 1]);
+    } else {
+      const sag = 1 + 0.12 * clamp(d.m / sim.runMass, 0, 1);   // heavy drops hang a little
+      M = spriteMatrix(half * d.stretch, half / d.stretch, d.turn, squash, d.axis);
+      M = [M[0], M[1], M[2] * sag, M[3] * sag];
+      pushSprite(v, d.shape, x, y, M, [1, 1, 1, 1]);
+    }
+    drops++;
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, s.water.fb);
+  gl.viewport(0, 0, s.w, s.h);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  if (v.length) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const P = spriteProg;
+    gl.useProgram(P.p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, spriteBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STREAM_DRAW);
+    gl.enableVertexAttribArray(P.aPos);
+    gl.vertexAttribPointer(P.aPos, 2, gl.FLOAT, false, 32, 0);
+    gl.enableVertexAttribArray(P.aUv);
+    gl.vertexAttribPointer(P.aUv, 2, gl.FLOAT, false, 32, 8);
+    gl.enableVertexAttribArray(P.aCol);
+    gl.vertexAttribPointer(P.aCol, 4, gl.FLOAT, false, 32, 16);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.uniform1i(P.U.u_atlas, 0);
+    gl.uniform2f(P.U.u_fb, s.w, s.h);
+    gl.drawArrays(gl.TRIANGLES, 0, v.length / 8);
+    gl.disableVertexAttribArray(P.aUv);
+    gl.disableVertexAttribArray(P.aCol);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { drops, trails };
 }
 
 // Draws one frame. With measure, also samples the contrast under the text and returns
@@ -956,7 +1476,17 @@ function draw(measure = false, hours = hoursNow()) {
   faceDev.w = clamp(Math.ceil(box.w * S + 8), 1, glCanvas.width - faceDev.x);
   faceDev.h = clamp(Math.ceil(box.h * S + 8), 1, H - faceDev.y);
 
+  // Each monitor's water layer.
+  counts = { drops: 0, trails: 0 };
+  for (const s of view.screens) {
+    if (!s.visible) continue;
+    const c = drawWater(s, S);
+    counts.drops = Math.max(counts.drops, c.drops);
+    counts.trails = Math.max(counts.trails, c.trails);
+  }
+
   // The glass, monitor by monitor, each its own part of the canvas.
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.disable(gl.BLEND);
   gl.disable(gl.SCISSOR_TEST);
   gl.viewport(0, 0, glCanvas.width, H);
@@ -965,8 +1495,8 @@ function draw(measure = false, hours = hoursNow()) {
   gl.enable(gl.SCISSOR_TEST);
   const cx = (view.ox + view.canvas.x * k) * dpr, cy = (view.oy + view.canvas.y * k) * dpr;
   const canvasPx = [view.canvas.w * S, view.canvas.h * S];
-  const passes = [rainProg].concat(state.clock === 'wiped' ? [wipeProg] : []);
-  const wiped = state.clock === 'wiped';
+  const wiped = state.clock === 'wiped' && !state.show;
+  const passes = [glassProg].concat(wiped ? [wipeProg] : []);
   if (wiped) {
     // The mask covers only the face's box, so little is copied to the GPU each frame.
     if (maskCanvas.width !== faceDev.w || maskCanvas.height !== faceDev.h) {
@@ -979,22 +1509,32 @@ function draw(measure = false, hours = hoursNow()) {
     clipToScreens(mask, dpr);
     drawFace(mask, box, X, Y, S, inkRgb, true, colonOpacity(t));
     mask.restore();
+    gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, maskTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskCanvas);
   }
   let before = null;
   for (const P of passes) {
-    setUniforms(P, light, t);
+    useQuad(P);
+    setLight(P, light, t);
+    const U = P.U;
+    gl.uniform1f(U.u_fog, state.fog);
+    gl.uniform1f(U.u_grain_seed, Math.floor(t / 0.2) % 97);
+    gl.uniform1f(U.u_level, state.level);
+    gl.uniform1f(U.u_debug, state.show);
+    gl.uniform2f(U.u_canvas, canvasPx[0], canvasPx[1]);
+    gl.uniform1f(U.u_px, S);
+    gl.uniform1f(U.u_unit, S / sim.k);
     if (P === wipeProg) {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.uniform1i(P.U.u_mask, 0);
-      gl.uniform2f(P.U.u_page, glCanvas.width, H);
-      gl.uniform4f(P.U.u_mask_rect, faceDev.x, faceDev.y, faceDev.w, faceDev.h);
+      gl.uniform1i(U.u_mask, 2);
+      gl.uniform2f(U.u_page, glCanvas.width, H);
+      gl.uniform4f(U.u_mask_rect, faceDev.x, faceDev.y, faceDev.w, faceDev.h);
     }
     for (const s of view.screens) {
-      const x0 = Math.round(s.r.x * dpr), y0 = Math.round(s.r.y * dpr);
-      const w = Math.round((s.r.x + s.r.w) * dpr) - x0, h = Math.round((s.r.y + s.r.h) * dpr) - y0;
+      if (!s.visible) continue;
+      const { x0, y0, w, h } = s;
       gl.viewport(x0, H - y0 - h, w, h);
       if (P === wipeProg) {   // only where the face is
         const sx = Math.max(x0, faceDev.x), sy = Math.max(y0, faceDev.y);
@@ -1004,19 +1544,20 @@ function draw(measure = false, hours = hoursNow()) {
       } else {
         gl.scissor(x0, H - y0 - h, w, h);
       }
-      gl.uniform2f(P.U.u_size, w, h);
-      gl.uniform2f(P.U.u_origin, x0 - cx, y0 - cy);
-      gl.uniform2f(P.U.u_canvas, canvasPx[0], canvasPx[1]);
-      gl.uniform1f(P.U.u_px, S);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, s.water.tex);
+      gl.uniform1i(U.cogl_sampler0, 0);
+      gl.uniform2f(U.u_size, w, h);
+      gl.uniform2f(U.u_origin, x0 - cx, y0 - cy);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    if (measure && P === rainProg) before = readBox(faceDev);
+    if (measure && P === glassProg) before = readBox(faceDev);
   }
   const after = measure && wiped ? readBox(faceDev) : null;
 
   // The face as a font, on its own canvas over the glass.
   ink.clearRect(0, 0, inkCanvas.width, inkCanvas.height);
-  if (!wiped) {
+  if (state.clock !== 'wiped' && !state.show) {
     ink.save();
     clipToScreens(ink, dpr);
     if (state.shade !== 'none') drawShade(ink, box, X, Y, S, darkInk);
@@ -1024,7 +1565,7 @@ function draw(measure = false, hours = hoursNow()) {
     ink.restore();
   }
   costMs = costMs * 0.9 + (performance.now() - t0) * 0.1;
-  if (!measure) return null;
+  if (!measure || state.show) return null;
 
   // Contrast under the time row and the date.
   const rowX = X + (box.w - box.rowW) / 2 * S;
@@ -1076,11 +1617,11 @@ function show(id, v) {
   el.textContent = v.toFixed(1) + ':1';
   el.className = v >= 4.5 ? 'ok' : 'low';
 }
+const text = (id, s) => { document.getElementById(id).textContent = s; };
 function updateReadout(m) {
   const h = hoursNow();
-  document.getElementById('r-light').textContent = `${hhmm(h)} · ${lightAt(h).name}`;
-  document.getElementById('r-time-label').textContent =
-    state.clock === 'wiped' ? 'Wiped letters vs fog, low' : 'Time text, lowest';
+  text('r-light', `${hhmm(h)} · ${lightAt(h).name}`);
+  text('r-time-label', state.clock === 'wiped' ? 'Wiped letters vs fog, low' : 'Time text, lowest');
   if (m) {
     show('r-time', m.low('time'));
     show('r-time-med', m.time[Math.floor(m.time.length / 2)]);
@@ -1091,7 +1632,11 @@ function updateReadout(m) {
     while (worstLog.length && now - worstLog[0].at > 60000) worstLog.shift();
     show('r-worst', worstLog.length ? Math.min(...worstLog.map((x) => x.v)) : undefined);
   }
-  document.getElementById('r-cost').textContent = `${costMs.toFixed(1)} ms a frame`;
+  text('r-drops', `${counts.drops} of ${DROPS_A_MONITOR}`);
+  text('r-trails', `${counts.trails} of ${TRAILS_A_MONITOR}`);
+  text('r-runs', `${sim.drops.filter((d) => d.running).length}, ${sim.merges.length}`);
+  text('r-sim', `${sim.stepMs.toFixed(2)} ms`);
+  text('r-cost', `${costMs.toFixed(1)} ms a frame`);
 }
 
 /* ---------- loop ---------- */
@@ -1100,17 +1645,20 @@ let drawn = 0, drawnSince = performance.now();
 function frame(nowMs) {
   const dt = Math.min(1, (nowMs - lastReal) / 1000);
   lastReal = nowMs;
-  simTime += dt * state.speed * (state.reduced ? REDUCED_SPEED : 1);
+  const pace = state.speed * (state.reduced ? REDUCED_SPEED : 1);
+  simTime += dt * pace;
+  simDue = Math.min(simDue + dt * pace, MAX_STEPS * STEP);
   if (clockTick()) plan();
   if (!state.fps || nowMs - lastDraw >= 1000 / FPS - 2) {
     lastDraw = nowMs;
+    for (; simDue >= STEP; simDue -= STEP) simStep(STEP);
     const measure = nowMs >= sampleDue;
     const m = draw(measure);
     drawn++;
     if (measure) { sampleDue = nowMs + 1000; updateReadout(m); }
   }
   if (nowMs - drawnSince >= 1000) {
-    document.getElementById('r-fps').textContent = String(Math.round(drawn * 1000 / (nowMs - drawnSince)));
+    text('r-fps', String(Math.round(drawn * 1000 / (nowMs - drawnSince))));
     drawn = 0;
     drawnSince = nowMs;
   }
@@ -1131,9 +1679,15 @@ function fadeIn(seconds) {
     el.style.opacity = '1';
   }
 }
+// The glass starts as it would after a while of rain.
+function prewarm() {
+  for (let i = 0; i < PREWARM / STEP; i++) simStep(STEP);
+}
 function restart() {
   shownAt = simTime;
   build();
+  simReset();
+  prewarm();
   fadeIn(START_FADE);
 }
 
@@ -1144,6 +1698,7 @@ function measureDay() {
   const cells = [];
   for (let h = 0; h < 24; h++) {
     const m = draw(true, h + 0.001);
+    if (!m) break;
     const t = m.low('time'), d = m.low('date');
     const div = document.createElement('div');
     const low = Math.min(t ?? Infinity, d ?? Infinity);
@@ -1179,15 +1734,17 @@ on('clockmode', (v) => {
 on('shade', (v) => { state.shade = v; });
 on('inkday', (v) => { state.inkDay = v; });
 on('fog', (v) => { state.fog = Number(v); });
-on('beads', (v) => { state.beads = Number(v); });
-on('runs', (v) => { state.runs = Number(v); });
+on('rain', (v) => { sim.rain = Number(v); });
+on('runs', (v) => { sim.runMass = Number(v); });
 on('level', (v) => { state.level = Number(v); });
 on('motion', (v) => { state.reduced = v === 'reduced'; });
 on('fps', (v) => { state.fps = Number(v); });
 on('speed', (v) => { state.speed = Number(v); });
+on('show', (v) => { state.show = Number(v); });
 on('guides-opt', (v) => { state.guides = v === 'on'; drawGuides(); });
 document.getElementById('measure').addEventListener('click', measureDay);
 document.getElementById('restart').addEventListener('click', restart);
+document.getElementById('dry').addEventListener('click', () => simReset());
 document.addEventListener('keydown', (e) => {
   if ((e.key === 'h' || e.key === 'H') && !['SELECT', 'INPUT'].includes(e.target.tagName)) {
     panel.hidden = !panel.hidden;

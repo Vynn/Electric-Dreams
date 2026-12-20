@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Throwaway spike for plan decision 11, option C: the runner for your own session, to
-// measure the drops on your real monitors. install.sh packs it with ../bench.js and
-// extension/lib/compat.js (as bench.js and lib/compat.js beside this file) and installs
-// it as its own extension; uninstall.sh removes it. Never shipped.
+// Throwaway spike for plan decisions 11 and 12: the runner for your own session, to
+// measure the Rain on your real monitors. install.sh packs it with ../bench.js,
+// extension/lib/compat.js and the drop shapes (as bench.js, lib/compat.js and shapes/
+// beside this file) and installs it as its own extension; uninstall.sh removes it.
+// Never shipped.
 //
-// Enabling it starts a run 5 seconds later. The water covers every monitor for three
-// stages of 16 seconds (a second to settle, 15 measured), with the drop count set per
-// monitor; any key or click stops it early. It logs "spike: ..." lines to Shell's log.
-// Everything is made after enable() and taken down by the end of the run or disable().
+// Enabling it starts a run 5 seconds later. The rain covers every monitor for two
+// stages of 25 seconds (5 to settle, 20 measured): steady rain with drops running
+// sometimes, then heavy rain with drops running often. Any key or click stops it early.
+// It logs "spike: ..." lines to Shell's log. Everything is made after enable() and taken
+// down by the end of the run or disable().
 
 import GLib from 'gi://GLib';
 
@@ -18,12 +20,11 @@ import {Bench} from './bench.js';
 import {createShaderEffect} from './lib/compat.js';
 
 const DELAY = 5;      // seconds before the run starts
-const SETTLE = 1;     // seconds after a stage change before measuring
-const MEASURE = 15;   // seconds measured a stage
+const SETTLE = 5;     // seconds after a stage change before measuring
+const MEASURE = 20;   // seconds measured a stage
 const STAGES = [
-    {label: '500 drops a monitor, 1 sprite a drop', perMonitor: 500, lobes: 0},
-    {label: '500 drops a monitor, 3 sprites a drop', perMonitor: 500, lobes: 2},
-    {label: '800 drops a monitor, 1 sprite a drop', perMonitor: 800, lobes: 0},
+    {label: 'steady rain, drops run sometimes', rain: 12, runMass: 40},
+    {label: 'heavy rain, drops run often', rain: 24, runMass: 28},
 ];
 const say = text => console.log(`spike: ${text}`);
 
@@ -59,7 +60,7 @@ export default class RainSpikeExtension extends Extension {
 
     _start() {
         this._bench = new Bench({
-            createShaderEffect, say, modal: true,
+            createShaderEffect, say, shapesDir: GLib.build_filenamev([this.path, 'shapes']), modal: true,
             // Taken down from a timeout, not inside the actor's own event handler.
             onInput: () => this._after(0, () => this._finish('stopped by a key or click')),
         });
@@ -73,7 +74,7 @@ export default class RainSpikeExtension extends Extension {
             return;
         }
         const stage = STAGES[i];
-        this._bench.setStage({target: stage.perMonitor * this._bench.monitorCount, lobes: stage.lobes});
+        this._bench.setStage(stage);
         this._after(SETTLE, () => {
             this._bench.resetCounters();
             this._after(MEASURE, () => {
