@@ -269,6 +269,53 @@ test('context: frame callbacks, capped at 30 a second, stop on dispose', () => {
     ok(all <= 60);
 });
 
+// Two copies of one module, on monitors whose frames come 8 ms apart.
+function twoCopies(host, shared) {
+    const copies = [0, 8].map(phase => {
+        const actor = new FakeActor(`layer ${phase}`);
+        host.framePhase(actor, phase);
+        const made = makeContext(host, {surface: {actor, width: 100, height: 100, shared: shared()}});
+        return {...made, times: []};
+    });
+    return copies;
+}
+
+test('context: copies of one module draw the same moments, one monitor\'s frame apart at most', () => {
+    const host = new FakeHost();
+    const shared = {};
+    const [a, b] = twoCopies(host, () => shared);
+    for (const copy of [a, b])
+        copy.ctx.frame((_dt, t) => copy.times.push(t), {fps: 30});
+    host.advance(1000);
+    ok(a.times.length >= 29 && a.times.length <= 31, `about 30 calls, got ${a.times.length}`);
+    const n = Math.min(a.times.length, b.times.length);
+    ok(n >= 29, `both draw, got ${a.times.length} and ${b.times.length}`);
+    same(b.times.slice(0, n), a.times.slice(0, n));
+});
+
+test('context: without a shared clock, copies draw different moments (the seam stutter)', () => {
+    const host = new FakeHost();
+    const [a, b] = twoCopies(host, () => ({}));
+    for (const copy of [a, b])
+        copy.ctx.frame((_dt, t) => copy.times.push(t), {fps: 30});
+    host.advance(1000);
+    ok(a.times.every(t => !b.times.includes(t)), 'no moment in common');
+});
+
+test('context: the frame rate can change while it runs', () => {
+    const host = new FakeHost();
+    const {ctx} = makeContext(host);
+    let fps = 30;
+    let calls = 0;
+    ctx.frame(() => calls++, {fps: () => fps});
+    host.advance(1000);
+    ok(calls >= 29 && calls <= 31, `about 30 calls, got ${calls}`);
+    fps = 60;
+    calls = 0;
+    host.advance(1000);
+    ok(calls >= 59 && calls <= 60, `about 60 calls, got ${calls}`);
+});
+
 test('context: ease callbacks are dropped once the module stops', () => {
     const host = new FakeHost();
     const {ctx, dispose} = makeContext(host);

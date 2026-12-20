@@ -18,7 +18,7 @@ haven't been run.
 The code on `main` is ahead of that release: one picture across all monitors, with the
 Clock drifting over the seams (milestone 4). It works in a nested session and on a
 desktop with two monitors, and passes the automated test with a second monitor added
-and removed. While things move, a very slight stutter shows along the seam.
+and removed.
 
 ## Supported GNOME versions
 

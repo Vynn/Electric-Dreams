@@ -25,8 +25,11 @@
 //   monitor with different scaling can't measure the face a pixel differently.
 // - The slides, the hairline and the colon are worked out each frame from the clock on
 //   the wall and the shared time, not run as separate animations per copy, so a digit
-//   crossing a seam stays in one piece. Two monitors draw at their own moments, so the
-//   halves can differ by one frame's movement at most.
+//   crossing a seam stays in one piece.
+// - Every copy draws the same moment: the frame time is shared (context/frame.js), and
+//   the clock on the wall is read once for each frame time (_wallAt). A monitor that
+//   refreshes later shows it up to one refresh later (owner saw a stutter at the seam
+//   before this, 2026-12-19).
 //
 // Checked in GNOME 50.0 and 51.0: St.BoxLayout's orientation property (51 removed
 // `vertical`); St CSS font-weight, margins and radial background gradients; Clutter
@@ -41,8 +44,8 @@ import St from 'gi://St';
 
 import {timeText, faceFont, driftPlan, faceAt, slideAt, colonOpacity, COLON_DIM, hueOf, inks} from './logic.js';
 
-const FPS = 30; // the drift, the colon and the hairline; slides run at the monitor's rate
-const SLACK = 0.004; // as in context/frame.js: keeps 60 Hz at 30 calls a second
+const FPS = 30; // the drift, the colon and the hairline
+const SLIDE_FPS = 60; // while digits slide
 const DATE_OPACITY = 230; // 90 %
 const AMPM_OPACITY = 153; // 60 %
 const BAR_OPACITY = 140; // 55 %
@@ -84,22 +87,21 @@ class ClockFace {
         this._hue = null;
         this._minute = null; // the minute showing, so a change is seen once
         this._slides = []; // {old, digit}: digits changing this minute
-        this._lastFrame = null;
 
         this._settings = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
         this._twelve = this._settings.get_string('clock-format') === '12h';
         ctx.on(this._settings, 'changed::clock-format', () => {
             this._twelve = this._settings.get_string('clock-format') === '12h';
             this._minute = null; // shows the new format at once, without a slide
-            this._frame(true);
+            this._frame(ctx.time());
         });
 
         this._build();
         this._tint(ctx.theme.get('accent'));
         ctx.theme.watch(values => this._tint(values.accent));
 
-        this._frame(true);
-        ctx.frame(() => this._frame(false));
+        this._frame(ctx.time());
+        ctx.frame((_dt, t) => this._frame(t), {fps: () => this._slides.length ? SLIDE_FPS : FPS});
     }
 
     _build() {
@@ -183,15 +185,20 @@ class ClockFace {
         });
     }
 
-    // Every frame of this monitor: 30 a second, or every frame while digits slide.
-    _frame(force) {
-        const t = this._ctx.time();
-        if (!force && !this._slides.length && this._lastFrame !== null &&
-            t - this._lastFrame < 1 / FPS - SLACK)
-            return;
-        this._lastFrame = t;
+    // The clock on the wall, read once for each shared frame time, so every copy shows
+    // the same minute, slide and hairline at the same moment.
+    _wallAt(t) {
+        const wall = this._shared.wall ??= {time: null, now: null};
+        if (wall.time !== t) {
+            wall.time = t;
+            wall.now = GLib.DateTime.new_now_local();
+        }
+        return wall.now;
+    }
 
-        const now = GLib.DateTime.new_now_local();
+    // Draws the face for time t (ctx.time()): 30 times a second, 60 while digits slide.
+    _frame(t) {
+        const now = this._wallAt(t);
         const msIntoMinute = now.get_second() * 1000 + Math.floor(now.get_microsecond() / 1000);
         const minute = now.get_hour() * 60 + now.get_minute();
         if (minute !== this._minute) {

@@ -62,7 +62,20 @@ export class FakeHost {
         this._nextTimer = 1;
         this._frames = new Map();
         this._nextFrame = 1;
+        this._phases = new Map();
         this._eases = [];
+    }
+
+    // Frames for this actor come this many ms after the others', as the frames of two
+    // real monitors do: each monitor refreshes at its own moments.
+    framePhase(actor, ms) {
+        this._phases.set(actor, ms);
+    }
+
+    // When this frame callback is next due, after the current time.
+    _frameDue({actor}) {
+        const phase = this._phases.get(actor) ?? 0;
+        return (Math.floor((this.ms - phase) / FRAME_MS + 1e-9) + 1) * FRAME_MS + phase;
     }
 
     now() {
@@ -135,7 +148,8 @@ export class FakeHost {
         for (;;) {
             const timer = [...this._timers.entries()].sort((a, b) => a[1].due - b[1].due || a[0] - b[0])[0];
             const ease = [...this._eases].sort((a, b) => a.due - b.due)[0];
-            const frameAt = this._frames.size ? (Math.floor(this.ms / FRAME_MS + 1e-9) + 1) * FRAME_MS : Infinity;
+            const frames = [...this._frames.values()].map(f => ({...f, due: this._frameDue(f)}));
+            const frameAt = Math.min(Infinity, ...frames.map(f => f.due));
             const next = Math.min(timer ? timer[1].due : Infinity, ease ? ease.due : Infinity, frameAt);
             if (next > end)
                 break;
@@ -156,7 +170,7 @@ export class FakeHost {
                 ease.params.onComplete?.();
                 ease.params.onStopped?.(true);
             } else {
-                for (const {fn} of [...this._frames.values()])
+                for (const {fn} of frames.filter(f => Math.abs(f.due - next) < 1e-6))
                     fn();
             }
         }

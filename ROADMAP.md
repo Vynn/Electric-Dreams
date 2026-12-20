@@ -70,8 +70,9 @@ background joins the Aurora: rain on a window. Spanning was decided on 2026-12-1
 the details settled the same day in a design study; rain joined the milestone the same
 day. Spanning is built first, so the Rain spans from the start. Spanning was built and
 unit-tested on 2026-12-18. On 2026-12-19 it looked right in a nested session with three
-monitors and on a desktop with two, apart from a very slight stutter along the seam
-while things move, and passed CI with a second monitor added and removed.
+monitors and on a desktop with two, and passed CI with a second monitor added and
+removed. A slight stutter along the seam, seen that day, is much reduced since the
+monitors' copies share their frame times.
 
 - [x] Design study: the span over several monitor layouts, including mixed sizes
 - [x] Span by default: one Aurora field across all monitors, one Clock drifting across
