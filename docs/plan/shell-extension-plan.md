@@ -157,9 +157,12 @@ arithmetic import nothing from Shell, so the unit tests run them under plain `gj
   (a setting in milestone 8). 55 % brightness, redrawn 30 times a second (design study,
   2026-12-18). Spans from milestone 4: each monitor draws its part of one field laid
   out on the canvas (decision 8).
-- **Rain (a background):** rain on a window, new in milestone 4: drops running down
-  glass, across all monitors like the Aurora, with an accent colour for the Clock's
-  tint. Its look is settled in a design study before it's built (decision 9).
+- **Rain (a background):** rain on a window, new in milestone 4: a private garden seen
+  out of focus through fogged, rainy glass, lit by the time of day, across all monitors
+  like the Aurora, with an accent colour for the Clock's tint (decision 10). Its drops
+  are simulated in JavaScript and drawn as small actors that a shader turns into water
+  (decision 11). It needs hardware acceleration. Its look is settled in a design study
+  (`design/rain.html`) before it's built.
 - **Orbits:** ring groups rotated by eases or a frame callback, dots as small St.Widgets
   with a background colour, tilt through `rotation-angle-x`. Per monitor first; spanning
   later if it looks right.
@@ -222,6 +225,26 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
    alternates each time the saver starts: the Aurora, then the Rain. Which one is next
    is kept in memory only, so it starts again from the Aurora when the extension is
    enabled or Shell restarts. Rotating during a run stays in milestone 6.
+10. **The Rain's look (2026-12-19, first rain study):** behind the glass, a lush private
+    garden out of focus, with light that follows the time of day: dawn, an overcast
+    day, dusk and a well-moonlit night. Fogged glass, with trails that clear the fog and
+    fog over again. The Clock's tint matches the scene. Code written for the project,
+    no third-party shaders. Still open: the Clock as the font or wiped in the fog (the
+    study measured wiped at 1.0 to 1.7:1, under the 4.5:1 rule), and the defaults for
+    fog, drops and brightness.
+11. **The Rain's drops (2026-12-19):** rain spatters on the glass, spreads a little,
+    merges with drops already there and pulls back into itself; clinging drops are
+    uneven in size and shape; past a size threshold a drop's chance of running down
+    rises, and it leaves a trail, merging with drops on its way and cascading. The
+    light in a drop comes from the garden seen through it, so it agrees with the scene.
+    That needs drops that remember, so they are simulated in plain JavaScript on the
+    shared canvas and drawn as small actors in a hidden layer that a shader turns into
+    water (option C of six; the others and the source checks are in the research,
+    "Rain: ways to simulate the drops"). A throwaway spike in the nested session proves
+    it first; if it falls short, option D (drawing into one Cogl texture) is next. A
+    saver may need particular hardware and be unavailable without it: the Rain needs
+    hardware acceleration (`global.backend.is_rendering_hardware_accelerated()`), so it
+    doesn't run in CI, which renders in software.
 
 ## 10. Milestones
 

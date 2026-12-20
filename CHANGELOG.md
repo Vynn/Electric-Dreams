@@ -23,6 +23,8 @@ second monitor added and removed (2026-12-19).
     its colon, the display modes and the fade.
   - CI: the smoke test adds a second monitor of another size while the saver shows, then
     removes it.
+  - Design study `design/rain.html`, first version: a garden through a rainy window,
+    lit by the time of day, with the Clock as a font or wiped in the fog.
   - `tools/nested.sh` explains how to try spanning: add monitors from the nested
     window's menu (Monitors → Add monitor).
 

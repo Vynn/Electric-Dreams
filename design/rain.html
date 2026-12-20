@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+  Design study: the Rain background, for milestone 4 ("Like tears in rain").
+  Open this file in a browser; it needs nothing else.
+
+  A window on a rainy day, looking out into a private garden. The glass is fogged,
+  beaded with drops, and now and then a drop runs down and leaves a clear trail. The
+  garden is out of focus behind it, lit by the time of day: dawn, an overcast day,
+  dusk, and a well-moonlit night (owner, 2026-12-19: R1 a green garden, R2 drops made
+  in the shader, R3 beads, runners and fog, R4 the Clock's tint matches the scene, R5
+  original code).
+
+  The shader is written as a Cogl snippet (RAIN_DECLARATIONS and RAIN_CODE: plain GLSL
+  1.10 / ES 1.00, no textures), as the Aurora's is, so the extension can ship the same
+  text; this page runs it with WebGL by defining Cogl's two built-ins. Everything in it
+  comes from the shared time and seed and the place in the canvas, so every monitor
+  draws its part of one picture (decision 8), and nothing is kept between frames. It is
+  written for this project; no third-party shader code is used.
+
+  The Clock is drawn on a 2D canvas here, laid out as the extension's Clock is (slots
+  0.6 em wide, the colon 0.32 em, the hairline and the date below), drifting as decided
+  for spanning. "Wiped in the fog" draws the same face as a mask: inside it, the glass is
+  drawn with no fog (WIPE_CODE). WIPE_CODE is only this study's way of showing the idea;
+  in the extension the Clock would need its own shader on its text, not yet checked.
+
+  Contrast is measured under the text once a second (WCAG 2 ratio, target 4.5:1): for
+  the font, the ink against the glass behind it (with the shade); wiped, the clear glass
+  inside the letters against the fogged glass at the same points, leaving out the
+  lowest tenth (drops look the same on either). "Measure a day" runs the same
+  measurement at every hour, at the Clock's current place.
+
+  To compare beside the decided Clock: dark ink when the garden is bright, a 60 % shade,
+  and an actual-size view (one CSS pixel a logical pixel) for judging the drops.
+
+  Press H to hide or show the panel.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study: Rain</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: #1d1f24;   /* the room */
+    font: 15px/1.4 'Ubuntu Sans', Ubuntu, Cantarell, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Layers, bottom to top: frames and screens, the shader, the Clock (font), guides. */
+  #frames, #gl, #ink, #guides { position: fixed; inset: 0; pointer-events: none; }
+  #frames { z-index: 0; }
+  #gl { z-index: 1; width: 100%; height: 100%; }
+  #ink { z-index: 2; width: 100%; height: 100%; }
+  #guides { z-index: 3; }
+  #guides[hidden] { display: none; }
+
+  .frame { position: absolute; background: #050608; border-radius: 3px; }
+  .screen { position: absolute; background: #0a0c10; }
+  .g-area { position: absolute; border: 1px dotted #8ab4ff; }
+  .g-label {
+    position: absolute; font-size: 11px; line-height: 1; padding: 3px 5px; border-radius: 4px;
+    background: rgb(0 0 0 / 0.6); color: #dfe1e6; white-space: nowrap;
+  }
+
+  /* ---------- study panel ---------- */
+  .panel {
+    position: fixed; left: 16px; top: 16px; z-index: 4; width: 400px;
+    max-height: calc(100% - 32px); overflow: auto;
+    padding: 14px 16px 12px;
+    border-radius: 12px;
+    background: rgb(12 13 17 / 0.9);
+    border: 1px solid rgb(255 255 255 / 0.1);
+    color: #ecebe8;
+    font-size: 13px;
+  }
+  .panel[hidden] { display: none; }
+  .panel h1 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+  .panel .row { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 8px; margin: 6px 0; }
+  .panel label { color: #c9c7c2; }
+  .panel select, .panel button, .panel input {
+    font: inherit; color: #ecebe8; background: #23252b;
+    border: 1px solid rgb(255 255 255 / 0.18); border-radius: 6px; padding: 3px 6px;
+  }
+  .panel input[type=range] { padding: 0; accent-color: #8ab4ff; }
+  .panel input:disabled { opacity: 0.45; }
+  .panel button { padding: 5px 10px; cursor: pointer; }
+  .panel select:focus-visible, .panel button:focus-visible, .panel input:focus-visible {
+    outline: 2px solid #8ab4ff; outline-offset: 1px;
+  }
+  .hour { display: grid; grid-template-columns: 1fr 44px; gap: 8px; align-items: center; }
+  .buttons { display: flex; gap: 8px; margin: 10px 0 4px; flex-wrap: wrap; }
+  .readout { margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.1); }
+  .readout div { display: flex; justify-content: space-between; gap: 10px; margin: 3px 0; font-variant-numeric: tabular-nums; }
+  .readout span:first-child { color: #c9c7c2; }
+  .ok { color: #9be3b0; }
+  .low { color: #ffb4a8; }
+  .day { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; margin: 6px 0 2px; font-size: 11px;
+    font-variant-numeric: tabular-nums; }
+  .day div { padding: 3px 4px; border-radius: 4px; background: rgb(255 255 255 / 0.05); line-height: 1.25; }
+  .day b { display: block; font-weight: 400; color: #b5b2ad; }
+  .day:empty { display: none; }
+  .hint { margin: 8px 0 0; color: #b5b2ad; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="frames" aria-hidden="true"></div>
+<canvas id="gl" aria-hidden="true"></canvas>
+<canvas id="ink" aria-hidden="true"></canvas>
+<div id="guides" aria-hidden="true" hidden></div>
+
+<section class="panel" id="panel" aria-label="Study controls">
+  <h1>Rain: a garden through a rainy window</h1>
+  <div class="row"><label for="layout">Layout</label>
+    <select id="layout">
+      <option value="one" selected>One monitor</option>
+      <option value="two">Two side by side</option>
+      <option value="three">Three side by side</option>
+      <option value="mixed">1440p and 1080p, tops level</option>
+      <option value="mixedMid">1440p and 1080p, centred</option>
+      <option value="portrait">Portrait beside landscape</option>
+      <option value="laptop">Laptop under an ultrawide</option>
+    </select>
+  </div>
+  <div class="row"><label for="zoom">View</label>
+    <select id="zoom">
+      <option value="fit" selected>The whole layout</option>
+      <option value="actual">Actual size (1:1, the primary's middle)</option>
+    </select>
+  </div>
+  <div class="row"><label for="tod">Time of day</label>
+    <select id="tod">
+      <option value="now" selected>Now (follows the clock)</option>
+      <option value="set">Set by the slider</option>
+      <option value="fast">A whole day in 2 minutes</option>
+    </select>
+  </div>
+  <div class="row"><label for="hour">Hour</label>
+    <div class="hour"><input type="range" id="hour" min="0" max="24" step="0.25" value="12" disabled>
+      <span id="hour-out">12:00</span></div>
+  </div>
+  <div class="row"><label for="clockmode">Clock</label>
+    <select id="clockmode">
+      <option value="font" selected>Font (as designed)</option>
+      <option value="wiped">Wiped in the fog</option>
+    </select>
+  </div>
+  <div class="row"><label for="inkday">Ink by day</label>
+    <select id="inkday">
+      <option value="light" selected>Light, always (as designed)</option>
+      <option value="dark">Dark when the garden is bright</option>
+    </select>
+  </div>
+  <div class="row"><label for="shade">Behind the font</label>
+    <select id="shade">
+      <option value="shade" selected>Shade, 45 % (as designed)</option>
+      <option value="shade60">Shade, 60 %</option>
+      <option value="none">Nothing</option>
+    </select>
+  </div>
+  <div class="row"><label for="fog">Fog</label>
+    <select id="fog">
+      <option value="0.9">Heavy</option>
+      <option value="0.65" selected>Fogged</option>
+      <option value="0.35">Light</option>
+      <option value="0">Clear glass</option>
+    </select>
+  </div>
+  <div class="row"><label for="beads">Beads</label>
+    <select id="beads">
+      <option value="0.75">Many</option>
+      <option value="0.5" selected>Some</option>
+      <option value="0.25">Few</option>
+      <option value="0">None</option>
+    </select>
+  </div>
+  <div class="row"><label for="runs">Running drops</label>
+    <select id="runs">
+      <option value="1">Often</option>
+      <option value="0.5" selected>Sometimes</option>
+      <option value="0.2">Rarely</option>
+      <option value="0">Never</option>
+    </select>
+  </div>
+  <div class="row"><label for="level">Brightness</label>
+    <select id="level">
+      <option value="1">100 %</option>
+      <option value="0.75" selected>75 %</option>
+      <option value="0.55">55 % (the Aurora's)</option>
+    </select>
+  </div>
+  <div class="row"><label for="motion">Motion</label>
+    <select id="motion">
+      <option value="normal" selected>Normal</option>
+      <option value="reduced">Reduced (0.4 speed)</option>
+    </select>
+  </div>
+  <div class="row"><label for="fps">Frame rate</label>
+    <select id="fps">
+      <option value="30" selected>30 a second (as the Aurora)</option>
+      <option value="0">Every frame</option>
+    </select>
+  </div>
+  <div class="row"><label for="speed">Preview speed</label>
+    <select id="speed">
+      <option value="1" selected>1×</option>
+      <option value="8">8×</option>
+      <option value="30">30×</option>
+    </select>
+  </div>
+  <div class="row"><label for="guides-opt">Guides</label>
+    <select id="guides-opt">
+      <option value="off" selected>Hidden</option>
+      <option value="on">Shown</option>
+    </select>
+  </div>
+  <div class="buttons">
+    <button type="button" id="measure">Measure a day</button>
+    <button type="button" id="restart">Start again</button>
+  </div>
+  <div class="readout">
+    <div><span>Light</span><span id="r-light">–</span></div>
+    <div><span id="r-time-label">Time text, lowest</span><span id="r-time">–</span></div>
+    <div><span>Time text, typical</span><span id="r-time-med">–</span></div>
+    <div><span>Date, lowest</span><span id="r-date">–</span></div>
+    <div><span>Worst, last minute</span><span id="r-worst">–</span></div>
+    <div><span>Drawing (JS and GL calls)</span><span id="r-cost">–</span></div>
+    <div><span>Frames drawn a second</span><span id="r-fps">–</span></div>
+  </div>
+  <div class="day" id="day"></div>
+  <p class="hint">Contrast: target 4.5:1, sampled under the text once a second. "Measure a
+    day" gives the lowest for the time and the date at each hour, where the Clock is now
+    (wiped: leaving out the lowest tenth, which are drops).
+    The Clock always shows the real time; the slider only moves the light. The drawing
+    time is the browser's side only; what the GPU spends isn't measured. H hides this
+    panel.</p>
+</section>
+
+<script>
+'use strict';
+
+/* =====================================================================================
+ * The shader, as a Cogl snippet. Plain GLSL 1.10 / ES 1.00: no arrays, no textures,
+ * loops with fixed bounds. Distances are in logical pixels (u_px converts), the garden
+ * in canvas heights, so drops keep their size and the garden its shape on any monitor.
+ * ===================================================================================== */
+const RAIN_DECLARATIONS = `
+uniform vec2 u_size;        // this monitor's size, in pixels
+uniform vec2 u_origin;      // where it sits in the canvas, in pixels
+uniform vec2 u_canvas;      // the canvas size, in pixels
+uniform float u_px;         // pixels per logical pixel
+uniform float u_time;       // seconds of motion, the same on every monitor
+uniform float u_seed;       // 0 to 1, the same on every monitor
+uniform vec3 u_sky;         // the light at this time of day: the sky low and high,
+uniform vec3 u_sky_hi;      // leaves in shade and in light, the lawn, light caught on
+uniform vec3 u_leaf;        // wet leaves, and the fog on the glass
+uniform vec3 u_leaf_hi;
+uniform vec3 u_lawn;
+uniform vec3 u_glint;
+uniform vec3 u_fog_col;
+uniform float u_moon;       // 1 on a moonlit night, 0 by day
+uniform float u_fog;        // how fogged the glass is, 0 to 1
+uniform float u_beads;      // how many beads gather, 0 to 1
+uniform float u_runs;       // how often drops run down, 0 (never) to 1
+uniform float u_grain_seed; // changes a few times a second
+uniform float u_level;      // overall brightness
+
+float ed_hash(vec2 p) {
+  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+float ed_noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = ed_hash(i);
+  float b = ed_hash(i + vec2(1.0, 0.0));
+  float c = ed_hash(i + vec2(0.0, 1.0));
+  float d = ed_hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+float ed_fbm(vec2 p) {
+  return (0.5 * ed_noise(p) + 0.25 * ed_noise(p * 2.03 + 17.1) +
+          0.125 * ed_noise(p * 4.07 + 31.7)) / 0.875;
+}
+
+// The garden at s (x and y in canvas heights, y down), out of focus. sharp, 0 to 1,
+// narrows the blur: the view through a drop.
+vec3 ed_garden(vec2 s, float sharp) {
+  vec2 o = vec2(u_seed * 71.0, u_seed * 37.0);
+  float blur = mix(0.07, 0.03, sharp);
+  float t = u_time;
+  float aspect = u_canvas.x / u_canvas.y;
+
+  // Sky, lighter low down; on a moonlit night the moon glows behind the cloud.
+  vec3 col = mix(u_sky_hi, u_sky, smoothstep(0.0, 0.5, s.y));
+  vec2 m = (s - vec2(aspect * 0.68, 0.1)) / vec2(0.32, 0.2);
+  col = mix(col, u_glint, u_moon * 0.5 * exp(-dot(m, m)));
+
+  // The lawn, below a soft, uneven line.
+  float hor = 0.76 + 0.06 * (ed_fbm(vec2(s.x * 1.3, 3.0) + o) - 0.5);
+  float lawn = smoothstep(hor - blur, hor + blur, s.y);
+  float near = clamp((s.y - hor) / (1.0 - hor), 0.0, 1.0);
+  col = mix(col, u_lawn * mix(1.2, 0.7, near), lawn);
+
+  vec2 sway = vec2(0.010 * sin(t * 0.23 + s.y * 4.0), 0.005 * sin(t * 0.19 + s.x * 3.0));
+  float tone = ed_fbm((s + sway) * vec2(4.0, 3.2) + o + 5.0);
+  vec3 leaves = mix(u_leaf, u_leaf_hi, smoothstep(mix(0.25, 0.35, sharp), mix(0.8, 0.65, sharp), tone));
+
+  // Far trees, hazy with distance, crowns against the sky, a few trunks below them.
+  float farTop = 0.08 + 0.3 * ed_fbm(vec2(s.x * 2.6, 7.0) + o);
+  float far = smoothstep(farTop - blur, farTop + blur, s.y) * (1.0 - lawn);
+  col = mix(col, mix(leaves, u_sky, 0.35), far);
+  float tx = s.x / 0.23;
+  float tcell = floor(tx);
+  float th = ed_hash(vec2(tcell, 5.0) + o);
+  float trunk = (1.0 - smoothstep(0.02, 0.02 + blur * 3.0, abs(fract(tx) - 0.3 - 0.4 * th) * 0.23)) *
+                step(th, 0.55) * smoothstep(farTop + 0.12, farTop + 0.3, s.y) * (1.0 - lawn);
+  col = mix(col, u_leaf * 0.55, trunk * 0.7);
+
+  // Nearer trees and hedges, fuller and richer, with a few gaps of sky.
+  float top = 0.2 + 0.3 * ed_fbm(vec2(s.x * 1.9, 1.0) + o + sway * 2.0);
+  float trees = smoothstep(top - blur, top + blur, s.y) * (1.0 - 0.85 * lawn);
+  float gaps = smoothstep(0.62, 0.62 + 3.0 * blur, ed_fbm((s + sway) * vec2(5.0, 4.0) + o + 9.0)) *
+               (1.0 - smoothstep(top, top + 0.25, s.y));
+  col = mix(col, leaves, trees * (1.0 - gaps));
+
+  // Shrubs close to the window, darker, at the sides and low down.
+  float side = abs(s.x / aspect - 0.5) * 2.0;
+  float shrubs = ed_fbm((s + sway * 1.6) * 1.6 + o + 13.0) + 0.5 * side * side + 0.4 * (s.y - 0.6);
+  float shrub = smoothstep(0.64 - blur, 0.64 + blur, shrubs);
+  col = mix(col, mix(u_leaf * 0.7, u_leaf_hi * 0.8, tone), shrub);
+
+  // Light caught on wet leaves: soft discs, flickering as the leaves move.
+  vec2 g = (s + sway * 0.5) / 0.085;
+  vec2 base = floor(g - 0.5);
+  for (int j = 0; j < 2; j++) {
+    for (int i = 0; i < 2; i++) {
+      vec2 cell = base + vec2(float(i), float(j));
+      float h = ed_hash(cell + o);
+      vec2 c = cell + 0.25 + 0.5 * vec2(ed_hash(cell + o + 3.1), ed_hash(cell + o + 7.3));
+      float r = mix(0.2, 0.45, ed_hash(cell + o + 11.0));
+      float disc = 1.0 - smoothstep(r * mix(0.55, 0.8, sharp), r, length(g - c));
+      float b = (0.3 + 0.7 * fract(h * 13.0)) * (0.65 + 0.35 * sin(t * (0.4 + h) + h * 40.0));
+      col += u_glint * disc * b * step(h, 0.32) * (0.25 + 0.75 * max(trees, shrub)) * 0.2;
+    }
+  }
+  return col;
+}
+
+// Takes a drop that covers q: n is q's place in it (-1 to 1 across), r its radius in
+// logical pixels, vis 0 or 1. Drops taken later lie on top.
+void ed_take(vec2 n, float r, float vis, inout vec2 dn, inout float dr, inout float dc) {
+  float cov = clamp((1.0 - length(n)) * r * u_px, 0.0, 1.0) * vis;
+  if (cov > 0.0) {
+    dn = n;
+    dr = r;
+    dc = cov;
+  }
+}
+
+// The glass at q, in logical pixels of the canvas: the garden through fog, beads, and
+// drops running down. fog scales the fog: 0 where the glass has been wiped.
+vec3 ed_glass(vec2 q, float fog) {
+  float h = u_canvas.y / u_px;
+  float t = u_time;
+  vec2 o = vec2(u_seed * 113.0, u_seed * 59.0);
+  vec2 dn = vec2(0.0);
+  float dr = 1.0;
+  float dc = 0.0;
+
+  // Drops running down: one column every 90 px. Now and then its drop runs, in starts
+  // and stops, and leaves a clear trail that fogs over again.
+  float colW = 90.0;
+  float ci = floor(q.x / colW);
+  float hc = ed_hash(vec2(ci, 3.7) + o);
+  float k = t / (mix(14.0, 40.0, hc) / max(u_runs, 0.05)) + hc * 7.0;
+  float run = floor(k);
+  float u = fract(k);
+  float hr = ed_hash(vec2(ci, run) + o);
+  float y0 = h * 0.55 * hr;
+  float len = h * mix(0.25, 0.8, fract(hr * 7.3));
+  float v = clamp(u / 0.5, 0.0, 1.0);
+  float yd = y0 + len * (v - sin(25.1327 * v) / 25.1327);   // four stops on the way down
+  float xc = (ci + 0.5 + 0.3 * (fract(hr * 3.7) - 0.5)) * colW;
+  float wob = 0.05 * colW;
+  float rr = mix(4.0, 7.0, fract(hr * 5.1));
+  float on = step(0.001, u_runs) * (1.0 - smoothstep(0.5, 1.0, u));
+  float above = yd - q.y;
+  float trail = step(0.0, above) * step(y0, q.y) * on * (1.0 - smoothstep(0.0, len, above));
+  float path = xc + wob * (0.6 * sin(q.y * 0.013 + hr * 6.2832) + 0.4 * sin(q.y * 0.047 + hr * 17.0));
+  float clear = trail * (1.0 - smoothstep(rr * 0.5, rr, abs(q.x - path)));
+
+  // Beads gathering on the glass, small and large. Each grows for a while, then goes,
+  // as if it had joined another; a running drop sweeps them from its trail.
+  for (int l = 0; l < 2; l++) {
+    float big = float(l);
+    float cell = mix(18.0, 46.0, big);
+    vec2 bc = floor(q / cell);
+    vec2 bf = q / cell - bc;
+    float hb = ed_hash(bc + o + big * 19.7);
+    float grow = fract(t / mix(40.0, 140.0, fract(hb * 17.0)) + fract(hb * 9.1));
+    float r = max(mix(mix(0.07, 0.17, fract(hb * 31.0)), mix(0.09, 0.2, fract(hb * 31.0)), big) * sqrt(grow), 0.001);
+    vec2 c = 0.3 + 0.4 * vec2(ed_hash(bc + o + 2.3), ed_hash(bc + o + 5.9));
+    float here = step(hb, u_beads * mix(1.0, 0.6, big)) * step(clear, 0.2);
+    ed_take((bf - c) / vec2(r, r * 1.08), r * cell, here, dn, dr, dc);
+  }
+
+  // Small beads left along the trail.
+  float tk = floor(q.y / 11.0);
+  float ht = ed_hash(vec2(ci * 13.0 + tk, run) + o);
+  float ty = (tk + 0.5) * 11.0;
+  vec2 tc = vec2(xc + wob * (0.6 * sin(ty * 0.013 + hr * 6.2832) + 0.4 * sin(ty * 0.047 + hr * 17.0)) +
+                 (ht - 0.5) * rr, ty);
+  float tabove = yd - ty;
+  float tvis = step(rr * 1.5, tabove) * step(y0, ty) * on * (1.0 - smoothstep(0.0, len, tabove));
+  float tr = mix(1.2, 2.6, fract(ht * 23.0));
+  ed_take((q - tc) / tr, tr, step(0.2, tvis) * step(ht, 0.6), dn, dr, dc);
+
+  // The running drop itself, a little taller than wide; it shrinks away once stopped.
+  float hx = xc + wob * (0.6 * sin(yd * 0.013 + hr * 6.2832) + 0.4 * sin(yd * 0.047 + hr * 17.0));
+  float hrad = max(rr * (1.0 - smoothstep(0.5, 0.62, u)), 0.001);
+  ed_take((q - vec2(hx, yd)) / vec2(hrad, hrad * 1.3), hrad, step(0.001, u_runs), dn, dr, dc);
+
+  // The garden through the fog. Fog lifts the light toward its own colour, more low on
+  // the glass, with a fine grain of condensation.
+  vec2 s = q / h;
+  float f = u_fog * fog * (0.75 + 0.5 * ed_fbm(q / 240.0 + o)) * (0.85 + 0.3 * s.y);
+  f = clamp(f, 0.0, 1.0) * (1.0 - clear);
+  vec3 col = ed_garden(s, 1.0 - fog);
+  col = mix(col, u_fog_col, f * 0.6);
+  col += (ed_hash(floor(q * u_px) + o) - 0.5) * 0.035 * f;
+
+  // A drop is a small lens: a wide view of the garden behind it, upside down and
+  // sharper (the sky at its bottom), darker at the rim, with a highlight.
+  if (dc > 0.0) {
+    vec2 c = q - dn * dr;
+    vec3 dcol = ed_garden(c / h - dn * 0.07, 1.0);
+    dcol *= 1.0 - 0.4 * smoothstep(0.5, 1.0, length(dn));
+    dcol += u_glint * 0.5 * (1.0 - smoothstep(0.0, 0.35, length(dn - vec2(-0.32, -0.4))));
+    col = mix(col, dcol, dc);
+  }
+  return col;
+}
+
+// Grain, so gradients don't band on 8-bit panels, and the window's edges in shadow.
+vec3 ed_finish(vec3 col, vec2 p) {
+  float n = ed_hash(floor(p) + u_grain_seed);
+  vec3 ov = mix(2.0 * col * n, 1.0 - 2.0 * (1.0 - col) * (1.0 - n), step(0.5, col));
+  col = mix(col, ov, 0.05);
+  vec2 c = (p + u_origin) / u_canvas;
+  float v = length((c - 0.5) * 2.0) / 1.41421;
+  return col * (1.0 - 0.4 * clamp((v - 0.5) / 0.5, 0.0, 1.0)) * u_level;
+}
+`;
+
+const RAIN_CODE = `
+vec2 p = cogl_tex_coord_in[0].xy * u_size;   // this monitor's pixels
+vec3 col = ed_glass((p + u_origin) / u_px, 1.0);
+cogl_color_out = vec4(ed_finish(col, p), 1.0);
+`;
+
+// This study's way of showing "wiped in the fog": the glass with no fog, where the
+// Clock's mask is (ed_mask, from the page's wrapper). Not for shipping as it is.
+const WIPE_CODE = `
+vec2 p = cogl_tex_coord_in[0].xy * u_size;
+vec3 col = ed_glass((p + u_origin) / u_px, 0.0);
+cogl_color_out = vec4(ed_finish(col, p) * ed_mask, ed_mask);
+`;
+
+/* ---------- the light through the day (owner, 2026-12-19: R1) ---------- */
+// Colours for the sky low and high, leaves in shade and in light, the lawn, glints and
+// fog, and the moon's glow. An overcast, rainy day; a well-moonlit night.
+const LIGHTS = {
+  night: { sky: '#3a5266', skyHi: '#1f2f40', leaf: '#0e2420', leafHi: '#2a4d45', lawn: '#16352c',
+    glint: '#c4d8e6', fog: '#2c3f4e', moon: 1 },
+  dawn: { sky: '#dcb49c', skyHi: '#7d84a3', leaf: '#1a3324', leafHi: '#3d613f', lawn: '#29492e',
+    glint: '#ffd8ae', fog: '#a89a96', moon: 0.2 },
+  day: { sky: '#d5ddd9', skyHi: '#b6c4c2', leaf: '#244a2a', leafHi: '#5e8e47', lawn: '#4b7b37',
+    glint: '#f4f7ec', fog: '#bfcbc5', moon: 0 },
+  dusk: { sky: '#c98f72', skyHi: '#4d4a6c', leaf: '#16291f', leafHi: '#375841', lawn: '#21392a',
+    glint: '#ffc189', fog: '#877b84', moon: 0.15 },
+};
+// Hours where each light is fully reached; between them it blends. Fixed hours for the
+// study; where the extension gets sunrise and sunset is decided when it's built.
+const KEYS = [[0, 'night'], [5.5, 'night'], [6.75, 'dawn'], [8.25, 'day'], [17.25, 'day'],
+  [18.75, 'dusk'], [20.25, 'night'], [24, 'night']];
+
+/* ---------- as decided before (spanning, the Clock) ---------- */
+const FPS = 30;
+const MARGIN = 0.06;
+const X_PERIOD = 97;
+const Y_PERIOD = 71;
+const SLOT = 0.6;
+const COLON = 0.32;
+const SLIDE_MS = 700;
+const START_FADE = 0.4;
+const REDUCED_SPEED = 0.4;
+const FONT = "'Ubuntu Sans', Ubuntu, Cantarell, system-ui, sans-serif";
+
+/* ---------- for this study ---------- */
+const INSET = 3;
+const ROOM = 28;
+const PANEL_SPACE = 432;
+const LAYOUTS = {
+  one: [{ x: 0, y: 0, w: 1920, h: 1080, primary: true }],
+  two: [{ x: 0, y: 0, w: 1920, h: 1080, primary: true }, { x: 1920, y: 0, w: 1920, h: 1080 }],
+  three: [{ x: 0, y: 0, w: 1920, h: 1080 }, { x: 1920, y: 0, w: 1920, h: 1080, primary: true },
+    { x: 3840, y: 0, w: 1920, h: 1080 }],
+  mixed: [{ x: 0, y: 0, w: 2560, h: 1440, primary: true }, { x: 2560, y: 0, w: 1920, h: 1080 }],
+  mixedMid: [{ x: 0, y: 0, w: 2560, h: 1440, primary: true }, { x: 2560, y: 180, w: 1920, h: 1080 }],
+  portrait: [{ x: 0, y: 0, w: 1080, h: 1920 }, { x: 1080, y: 420, w: 1920, h: 1080, primary: true }],
+  laptop: [{ x: 0, y: 0, w: 3440, h: 1440, primary: true }, { x: 760, y: 1440, w: 1920, h: 1200 }],
+};
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = (t) => 0.5 - 0.5 * Math.cos(Math.PI * t);
+const easeOutQuart = (t) => 1 - (1 - t) ** 4;
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const mixv = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const seed = Math.random();
+
+function lightAt(hours) {
+  const hh = ((hours % 24) + 24) % 24;
+  let i = 0;
+  while (i < KEYS.length - 2 && hh >= KEYS[i + 1][0]) i++;
+  const [h0, a] = KEYS[i], [h1, b] = KEYS[i + 1];
+  const f = ease(h1 > h0 ? (hh - h0) / (h1 - h0) : 0);
+  const A = LIGHTS[a], B = LIGHTS[b];
+  const out = { moon: A.moon + (B.moon - A.moon) * f };
+  for (const k of ['sky', 'skyHi', 'leaf', 'leafHi', 'lawn', 'glint', 'fog'])
+    out[k] = mixv(hex(A[k]), hex(B[k]), f);
+  out.name = a === b ? { night: 'Moonlit night', day: 'Overcast day' }[a]
+    : `${a[0].toUpperCase()}${a.slice(1)} to ${b}`;
+  return out;
+}
+
+function hueOf([r, g, b]) {
+  const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b);
+  if (!d) return 0;
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+function hsl(h, s, l) {
+  s /= 100; l /= 100;
+  const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+  return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))));
+}
+const css = ([r, g, b], a = 1) => `rgb(${Math.round(r * 255)} ${Math.round(g * 255)} ${Math.round(b * 255)} / ${a})`;
+
+/* ---------- canvas and Clock maths, as in the extension ---------- */
+function canvasFor(ms) {
+  const x = Math.min(...ms.map((m) => m.x)), y = Math.min(...ms.map((m) => m.y));
+  return { x, y, w: Math.max(...ms.map((m) => m.x + m.w)) - x, h: Math.max(...ms.map((m) => m.y + m.h)) - y };
+}
+function largestCovered(ms, primary) {
+  const edges = (a, b) => [...new Set(ms.flatMap((m) => [m[a], m[a] + m[b]]))].sort((p, q) => p - q);
+  const xs = edges('x', 'w'), ys = edges('y', 'h');
+  const inside = (x, y) => ms.some((m) => x > m.x && x < m.x + m.w && y > m.y && y < m.y + m.h);
+  const cells = xs.slice(0, -1).map((x, i) => ys.slice(0, -1).map((y, j) =>
+    inside((x + xs[i + 1]) / 2, (y + ys[j + 1]) / 2)));
+  const pc = { x: primary.x + primary.w / 2, y: primary.y + primary.h / 2 };
+  let best = null;
+  for (let i1 = 0; i1 < xs.length - 1; i1++) for (let i2 = i1 + 1; i2 < xs.length; i2++)
+    for (let j1 = 0; j1 < ys.length - 1; j1++) for (let j2 = j1 + 1; j2 < ys.length; j2++) {
+      let full = true;
+      for (let i = i1; full && i < i2; i++) for (let j = j1; full && j < j2; j++) full = cells[i][j];
+      if (!full) continue;
+      const r = { x: xs[i1], y: ys[j1], w: xs[i2] - xs[i1], h: ys[j2] - ys[j1] };
+      const size = r.w * r.h;
+      const hasPrimary = pc.x >= r.x && pc.x <= r.x + r.w && pc.y >= r.y && pc.y <= r.y + r.h;
+      if (!best || size > best.size || (size === best.size && hasPrimary && !best.hasPrimary))
+        best = { ...r, size, hasPrimary };
+    }
+  return best;
+}
+const faceFont = (w, h) => Math.round(Math.min(0.15 * w, 0.26 * h));
+const swing = (t, period) => { const u = (((t / period) % 2) + 2) % 2; return ease(u < 1 ? u : 2 - u); };
+const swingTime = (f, period) => (Math.acos(1 - 2 * clamp(f, 0, 1)) / Math.PI) * period;
+function driftPlan(area, faceW, faceH, startAt) {
+  const ax = Math.max(0, (area.w * (1 - 2 * MARGIN) - faceW) / 2);
+  const ay = Math.max(0, (area.h * (1 - 2 * MARGIN) - faceH) / 2);
+  const refW = Math.min(area.w, area.h * 16 / 9);
+  const axRef = Math.max(0, (refW * (1 - 2 * MARGIN) - faceW) / 2);
+  const px = axRef > 0 ? X_PERIOD * Math.max(1, ax / axRef) : X_PERIOD;
+  const cx = area.x + area.w / 2, cy = area.y + area.h / 2;
+  const tx = ax ? swingTime((clamp(startAt.x - cx, -ax, ax) + ax) / (2 * ax), px) : 0;
+  const ty = ay ? swingTime((clamp(startAt.y - cy, -ay, ay) + ay) / (2 * ay), Y_PERIOD) : 0;
+  return { area, ax, ay, px, py: Y_PERIOD, tx, ty, w: faceW, h: faceH };
+}
+function faceAt(plan, t) {
+  const x = -plan.ax + 2 * plan.ax * swing(t + plan.tx, plan.px);
+  const y = -plan.ay + 2 * plan.ay * swing(t + plan.ty, plan.py);
+  return { x: Math.round(plan.area.x + plan.area.w / 2 + x - plan.w / 2),
+    y: Math.round(plan.area.y + plan.area.h / 2 + y - plan.h / 2) };
+}
+const colonOpacity = (t) => 0.35 + 0.5 * swing(t, 2);
+
+/* ---------- state ---------- */
+const state = {
+  layout: 'one', zoom: 'fit', tod: 'now', hour: 12, clock: 'font', inkDay: 'light', shade: 'shade', fog: 0.65, beads: 0.5,
+  runs: 0.5, level: 0.75, reduced: false, fps: 30, speed: 1, guides: false,
+};
+let simTime = 0;           // seconds of motion, scaled by preview speed (and reduced motion)
+let shownAt = 0;
+let lastReal = performance.now();
+let lastDraw = 0;
+let fastStart = { real: performance.now(), hour: 0 };
+let view = null;
+
+/* ---------- WebGL: runs the Cogl snippets by naming their two built-ins ---------- */
+const glCanvas = document.getElementById('gl');
+const gl = glCanvas.getContext('webgl', { antialias: false, alpha: true, premultipliedAlpha: true });
+const VERT = `
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+  v_uv = vec2(a_pos.x * 0.5 + 0.5, 0.5 - a_pos.y * 0.5);   // top-left origin, as Cogl's
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}`;
+const fragment = (code, mask) => `
+precision highp float;
+varying vec2 v_uv;
+vec4 cogl_tex_coord_in[1];
+vec4 cogl_color_out;
+${mask ? 'uniform sampler2D u_mask;\nuniform vec2 u_page;\nuniform vec4 u_mask_rect;' : ''}
+${RAIN_DECLARATIONS}
+void main() {
+  cogl_tex_coord_in[0] = vec4(v_uv, 0.0, 1.0);
+  ${mask ? `vec2 ed_mu = (vec2(gl_FragCoord.x, u_page.y - gl_FragCoord.y) - u_mask_rect.xy) / u_mask_rect.zw;
+  float ed_mask = texture2D(u_mask, ed_mu).a * step(0.0, ed_mu.x) * step(ed_mu.x, 1.0) * step(0.0, ed_mu.y) * step(ed_mu.y, 1.0);` : ''}
+${code}
+  gl_FragColor = cogl_color_out;
+}`;
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const UNIFORMS = ['u_size', 'u_origin', 'u_canvas', 'u_px', 'u_time', 'u_seed', 'u_sky', 'u_sky_hi',
+  'u_leaf', 'u_leaf_hi', 'u_lawn', 'u_glint', 'u_fog_col', 'u_moon', 'u_fog', 'u_beads', 'u_runs',
+  'u_grain_seed', 'u_level', 'u_mask', 'u_page', 'u_mask_rect'];
+function program(code, mask) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fragment(code, mask)));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const U = {};
+  for (const n of UNIFORMS) U[n] = gl.getUniformLocation(p, n);
+  return { p, U, aPos: gl.getAttribLocation(p, 'a_pos') };
+}
+const rainProg = program(RAIN_CODE, false);
+const wipeProg = program(WIPE_CODE, true);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const maskTex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, maskTex);
+for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+  [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+  gl.texParameteri(gl.TEXTURE_2D, k, v);
+
+/* ---------- the Clock, drawn on a 2D canvas ---------- */
+const inkCanvas = document.getElementById('ink');
+const ink = inkCanvas.getContext('2d');
+const maskCanvas = document.createElement('canvas');
+const mask = maskCanvas.getContext('2d');
+const measureCtx = document.createElement('canvas').getContext('2d');
+const twelve = (() => {
+  try {
+    const hc = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle;
+    return hc === 'h11' || hc === 'h12';
+  } catch (e) { return false; }
+})();
+const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+const clock = { minute: -1, digits: [], nh: 2, ampm: '', date: '', slideStart: -1e9 };
+
+function measureText(font, text) {
+  measureCtx.font = font;
+  return measureCtx.measureText(text).width;
+}
+
+// The time, date and am/pm for this minute; changed digits slide in.
+function clockTick() {
+  const now = new Date();
+  const minute = now.getHours() * 60 + now.getMinutes();
+  if (minute === clock.minute) return false;
+  let h = now.getHours();
+  if (twelve) { clock.ampm = h < 12 ? 'AM' : 'PM'; h = h % 12 || 12; }
+  const hs = twelve ? String(h) : String(h).padStart(2, '0');
+  const text = hs + String(now.getMinutes()).padStart(2, '0');
+  const animate = clock.minute !== -1 && clock.digits.length === text.length;
+  clock.digits = Array.from(text, (c, i) => {
+    const was = animate ? clock.digits[i].cur : c;
+    return { cur: c, prev: was !== c ? was : null };
+  });
+  clock.nh = hs.length;
+  clock.date = dateFmt.format(now);
+  clock.minute = minute;
+  clock.slideStart = animate ? performance.now() : -1e9;
+  return true;
+}
+
+// The face's boxes in logical pixels, at font size em; widest: with two-digit hours.
+function faceBox(em, widest) {
+  const nh = widest ? 2 : clock.nh;
+  const ampmW = twelve ? measureText(`400 ${0.16 * em}px ${FONT}`, widest ? 'PM' : clock.ampm) + Math.round(0.056 * em) : 0;
+  const rowW = (nh + 2) * Math.round(SLOT * em) + Math.round(COLON * em) + ampmW;
+  const dateW = measureText(`400 ${0.11 * em}px ${FONT}`, clock.date);
+  const barTop = em + Math.round(0.08 * em);
+  const barH = Math.max(1, Math.round(0.012 * em));
+  const dateTop = barTop + barH + Math.round(0.11 * em);
+  const w = Math.ceil(Math.max(rowW, dateW));
+  return { em, nh, ampmW, rowW, dateW, barTop, barH, dateTop, w, h: Math.ceil(dateTop + 0.11 * em * 1.3) };
+}
+
+// Draws the face with its top-left at X, Y (device pixels), S device pixels a logical
+// pixel. wiped: draws a mask (white, thickened a little, soft-edged) instead of ink.
+function drawFace(ctx, box, X, Y, S, ink, wiped, colonA) {
+  const em = box.em;
+  const slot = Math.round(SLOT * em) * S, colon = Math.round(COLON * em) * S;
+  const rowX = X + (box.w - box.rowW) / 2 * S;
+  ctx.save();
+  if (wiped) ctx.filter = `blur(${(0.006 * em * S).toFixed(2)}px)`;
+  const color = wiped ? [1, 1, 1] : ink;
+  const thick = wiped ? 0.03 * em * S : 0;
+  const text = (s, x, y, a) => {
+    ctx.fillStyle = css(color, a);
+    ctx.fillText(s, x, y);
+    if (thick) { ctx.strokeStyle = css(color, a); ctx.lineWidth = thick; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); }
+  };
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `300 ${em * S}px ${FONT}`;
+  const p = clamp((performance.now() - clock.slideStart) / (state.reduced ? SLIDE_MS * 2 : SLIDE_MS), 0, 1);
+  const e = easeOutQuart(p);
+  const shift = state.reduced ? 0 : Math.round(SLOT * em) * S;
+  let x = rowX;
+  clock.digits.forEach((d, i) => {
+    if (i === clock.nh) {   // the colon, breathing
+      text(':', x + colon / 2, Y + (0.5 - 0.06) * em * S, colonA);
+      x += colon;
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, Y, slot, em * S);
+    ctx.clip();
+    const cy = Y + 0.5 * em * S;
+    if (d.prev !== null && p < 1) {
+      text(d.prev, x + slot / 2, cy - shift * e, 1 - e);
+      text(d.cur, x + slot / 2, cy + shift * (1 - e), e);
+    } else {
+      text(d.cur, x + slot / 2, cy, 1);
+    }
+    ctx.restore();
+    x += slot;
+  });
+  if (twelve) {
+    ctx.font = `400 ${0.16 * em * S}px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    text(clock.ampm, x + Math.round(0.056 * em) * S, Y + Math.round(0.144 * em) * S, 0.6);
+  }
+  // The hairline, filling over the minute.
+  const now = new Date();
+  const frac = (now.getSeconds() * 1000 + now.getMilliseconds()) / 60000;
+  ctx.fillStyle = css(color, wiped ? 0.25 : 0.12);
+  ctx.fillRect(X, Y + box.barTop * S, box.w * S, box.barH * S);
+  ctx.fillStyle = css(color, 0.55);
+  ctx.fillRect(X, Y + box.barTop * S, box.w * S * frac, box.barH * S);
+  // The date.
+  ctx.font = `400 ${0.11 * em * S}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  text(clock.date, X + box.w * S / 2, Y + box.dateTop * S, 0.9);
+  ctx.restore();
+}
+
+// The shade behind the face: as designed, 45 % black at the centre (or 60 %); behind
+// dark ink, white instead.
+const shadeStrength = () => (state.shade === 'shade60' ? 0.6 : 0.45);
+function drawShade(ctx, box, X, Y, S, darkInk) {
+  const cx = X + box.w * S / 2, cy = Y + box.h * S / 2;
+  const rw = box.w * S * 0.75, rh = box.h * S * 0.95;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(rw / rh, 1);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rh);
+  g.addColorStop(0, darkInk ? `rgb(255 255 255 / ${shadeStrength()})` : `rgb(0 0 0 / ${shadeStrength()})`);
+  g.addColorStop(1, darkInk ? 'rgb(255 255 255 / 0)' : 'rgb(0 0 0 / 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(-rh, -rh, 2 * rh, 2 * rh);
+  ctx.restore();
+}
+// What the shade does to the glass at a point (device pixels).
+function shadeAt(box, X, Y, S, px, py, rgb, darkInk) {
+  if (state.shade === 'none' || state.clock !== 'font') return rgb;
+  const t = Math.min(1, Math.hypot((px - (X + box.w * S / 2)) / (box.w * S * 0.75),
+    (py - (Y + box.h * S / 2)) / (box.h * S * 0.95)));
+  const a = shadeStrength() * (1 - t);
+  return rgb.map((v) => v * (1 - a) + (darkInk ? a : 0));
+}
+
+/* ---------- building the scene ---------- */
+const framesEl = document.getElementById('frames');
+const guidesEl = document.getElementById('guides');
+const panel = document.getElementById('panel');
+const place = (el, r) => Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+
+function build() {
+  const ms = LAYOUTS[state.layout];
+  const primary = ms.find((m) => m.primary);
+  const canvas = canvasFor(ms);
+  const left = panel.hidden ? 0 : PANEL_SPACE;
+  const availW = innerWidth - left - 2 * ROOM, availH = innerHeight - 2 * ROOM;
+  // Fit: the whole layout in the window. Actual size: one CSS pixel a logical pixel,
+  // centred on the primary monitor's middle; the rest runs off the window.
+  const actual = state.zoom === 'actual';
+  const scale = actual ? 1 : Math.min(availW / canvas.w, availH / canvas.h);
+  view = {
+    ms, primary, canvas, scale, area: largestCovered(ms, primary),
+    ox: actual ? left + availW / 2 + ROOM - (primary.x + primary.w / 2)
+      : left + ROOM + (availW - canvas.w * scale) / 2 - canvas.x * scale,
+    oy: actual ? innerHeight / 2 - (primary.y + primary.h / 2)
+      : ROOM + (availH - canvas.h * scale) / 2 - canvas.y * scale,
+  };
+  framesEl.replaceChildren();
+  view.screens = ms.map((m) => {
+    const frame = document.createElement('div');
+    frame.className = 'frame';
+    place(frame, { x: view.ox + m.x * scale, y: view.oy + m.y * scale, w: m.w * scale, h: m.h * scale });
+    const screen = document.createElement('div');
+    screen.className = 'screen';
+    const r = { x: view.ox + m.x * scale + INSET, y: view.oy + m.y * scale + INSET,
+      w: m.w * scale - 2 * INSET, h: m.h * scale - 2 * INSET };
+    place(screen, r);
+    framesEl.append(frame, screen);
+    return { m, r };
+  });
+  const dpr = window.devicePixelRatio || 1;
+  for (const c of [glCanvas, inkCanvas]) {
+    c.width = Math.round(innerWidth * dpr);
+    c.height = Math.round(innerHeight * dpr);
+  }
+  plan();
+  drawGuides();
+}
+
+function plan() {
+  clockTick();
+  const em = faceFont(view.area.w, view.area.h);
+  const widest = faceBox(em, true);
+  const p = view.primary;
+  view.em = em;
+  view.plan = driftPlan(view.area, widest.w, widest.h, { x: p.x + p.w / 2, y: p.y + p.h / 2 });
+}
+
+function drawGuides() {
+  guidesEl.replaceChildren();
+  guidesEl.hidden = !state.guides;
+  const k = view.scale, a = view.area;
+  const d = document.createElement('div');
+  d.className = 'g-area';
+  place(d, { x: view.ox + a.x * k + INSET + 1, y: view.oy + a.y * k + INSET + 1, w: a.w * k - 2 * INSET - 2, h: a.h * k - 2 * INSET - 2 });
+  guidesEl.appendChild(d);
+  for (const s of view.screens) {
+    const l = document.createElement('div');
+    l.className = 'g-label';
+    l.textContent = `${s.m.w} × ${s.m.h}${s.m.primary ? ' · primary' : ''}`;
+    Object.assign(l.style, { left: s.r.x + 6 + 'px', top: s.r.y + 6 + 'px' });
+    guidesEl.appendChild(l);
+  }
+}
+
+/* ---------- time of day ---------- */
+function hoursNow() {
+  if (state.tod === 'set') return state.hour;
+  if (state.tod === 'fast') return (fastStart.hour + ((performance.now() - fastStart.real) / 120000) * 24) % 24;
+  const d = new Date();
+  return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+}
+const hhmm = (h) => `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+
+/* ---------- contrast (WCAG 2 ratio) ---------- */
+const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+
+// Reads the GL canvas in a box (device pixels, top-left origin) right after drawing.
+function readBox(b) {
+  const H = glCanvas.height;
+  const px = new Uint8Array(b.w * b.h * 4);
+  gl.readPixels(b.x, H - b.y - b.h, b.w, b.h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  return (x, y) => {   // x, y in device pixels
+    const i = ((b.h - 1 - (y - b.y)) * b.w + (x - b.x)) * 4;
+    return [px[i] / 255, px[i + 1] / 255, px[i + 2] / 255];
+  };
+}
+const onScreen = (x, y, dpr) => view.screens.some((s) => x / dpr >= s.r.x && x / dpr < s.r.x + s.r.w && y / dpr >= s.r.y && y / dpr < s.r.y + s.r.h);
+
+/* ---------- drawing ---------- */
+const sortNum = (a) => a.sort((x, y) => x - y);
+let lastMeasure = null;
+let costMs = 0;
+
+function setUniforms(P, light, t) {
+  const U = P.U;
+  gl.useProgram(P.p);
+  gl.enableVertexAttribArray(P.aPos);
+  gl.vertexAttribPointer(P.aPos, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform1f(U.u_time, t);
+  gl.uniform1f(U.u_seed, seed);
+  gl.uniform3fv(U.u_sky, light.sky);
+  gl.uniform3fv(U.u_sky_hi, light.skyHi);
+  gl.uniform3fv(U.u_leaf, light.leaf);
+  gl.uniform3fv(U.u_leaf_hi, light.leafHi);
+  gl.uniform3fv(U.u_lawn, light.lawn);
+  gl.uniform3fv(U.u_glint, light.glint);
+  gl.uniform3fv(U.u_fog_col, light.fog);
+  gl.uniform1f(U.u_moon, light.moon);
+  gl.uniform1f(U.u_fog, state.fog);
+  gl.uniform1f(U.u_beads, state.beads);
+  gl.uniform1f(U.u_runs, state.runs);
+  gl.uniform1f(U.u_grain_seed, Math.floor(t / 0.2) % 97);
+  gl.uniform1f(U.u_level, state.level);
+}
+
+// Draws one frame. With measure, also samples the contrast under the text and returns
+// the sorted ratios for the time and the date.
+function draw(measure = false, hours = hoursNow()) {
+  const t0 = performance.now();
+  const dpr = window.devicePixelRatio || 1;
+  const k = view.scale, S = k * dpr;
+  const H = glCanvas.height;
+  const t = simTime;
+  const light = lightAt(hours);
+  // The ink matches the garden's green. Dark by day, if chosen: when the sky behind the
+  // glass is bright (above a third of full luminance at this brightness).
+  const darkInk = state.inkDay === 'dark' && lum(light.sky.map((v) => v * state.level)) > 0.3;
+  const inkRgb = darkInk ? hsl(hueOf(light.leafHi), 45, 14) : hsl(hueOf(light.leafHi), 35, 90);
+
+  // The face: where it is, in device pixels.
+  const box = faceBox(view.em, false);
+  const pos = faceAt({ ...view.plan, w: box.w, h: box.h }, t - shownAt);
+  const X = Math.round(view.ox * dpr + pos.x * S), Y = Math.round(view.oy * dpr + pos.y * S);
+  const faceDev = { x: clamp(Math.floor(X - 4), 0, glCanvas.width - 1), y: clamp(Math.floor(Y - 4), 0, H - 1) };
+  faceDev.w = clamp(Math.ceil(box.w * S + 8), 1, glCanvas.width - faceDev.x);
+  faceDev.h = clamp(Math.ceil(box.h * S + 8), 1, H - faceDev.y);
+
+  // The glass, monitor by monitor, each its own part of the canvas.
+  gl.disable(gl.BLEND);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.viewport(0, 0, glCanvas.width, H);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.SCISSOR_TEST);
+  const cx = (view.ox + view.canvas.x * k) * dpr, cy = (view.oy + view.canvas.y * k) * dpr;
+  const canvasPx = [view.canvas.w * S, view.canvas.h * S];
+  const passes = [rainProg].concat(state.clock === 'wiped' ? [wipeProg] : []);
+  const wiped = state.clock === 'wiped';
+  if (wiped) {
+    // The mask covers only the face's box, so little is copied to the GPU each frame.
+    if (maskCanvas.width !== faceDev.w || maskCanvas.height !== faceDev.h) {
+      maskCanvas.width = faceDev.w;
+      maskCanvas.height = faceDev.h;
+    }
+    mask.clearRect(0, 0, faceDev.w, faceDev.h);
+    mask.save();
+    mask.translate(-faceDev.x, -faceDev.y);
+    clipToScreens(mask, dpr);
+    drawFace(mask, box, X, Y, S, inkRgb, true, colonOpacity(t));
+    mask.restore();
+    gl.bindTexture(gl.TEXTURE_2D, maskTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskCanvas);
+  }
+  let before = null;
+  for (const P of passes) {
+    setUniforms(P, light, t);
+    if (P === wipeProg) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform1i(P.U.u_mask, 0);
+      gl.uniform2f(P.U.u_page, glCanvas.width, H);
+      gl.uniform4f(P.U.u_mask_rect, faceDev.x, faceDev.y, faceDev.w, faceDev.h);
+    }
+    for (const s of view.screens) {
+      const x0 = Math.round(s.r.x * dpr), y0 = Math.round(s.r.y * dpr);
+      const w = Math.round((s.r.x + s.r.w) * dpr) - x0, h = Math.round((s.r.y + s.r.h) * dpr) - y0;
+      gl.viewport(x0, H - y0 - h, w, h);
+      if (P === wipeProg) {   // only where the face is
+        const sx = Math.max(x0, faceDev.x), sy = Math.max(y0, faceDev.y);
+        const sw = Math.min(x0 + w, faceDev.x + faceDev.w) - sx, sh = Math.min(y0 + h, faceDev.y + faceDev.h) - sy;
+        if (sw <= 0 || sh <= 0) continue;
+        gl.scissor(sx, H - sy - sh, sw, sh);
+      } else {
+        gl.scissor(x0, H - y0 - h, w, h);
+      }
+      gl.uniform2f(P.U.u_size, w, h);
+      gl.uniform2f(P.U.u_origin, x0 - cx, y0 - cy);
+      gl.uniform2f(P.U.u_canvas, canvasPx[0], canvasPx[1]);
+      gl.uniform1f(P.U.u_px, S);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    if (measure && P === rainProg) before = readBox(faceDev);
+  }
+  const after = measure && wiped ? readBox(faceDev) : null;
+
+  // The face as a font, on its own canvas over the glass.
+  ink.clearRect(0, 0, inkCanvas.width, inkCanvas.height);
+  if (!wiped) {
+    ink.save();
+    clipToScreens(ink, dpr);
+    if (state.shade !== 'none') drawShade(ink, box, X, Y, S, darkInk);
+    drawFace(ink, box, X, Y, S, inkRgb, false, colonOpacity(t));
+    ink.restore();
+  }
+  costMs = costMs * 0.9 + (performance.now() - t0) * 0.1;
+  if (!measure) return null;
+
+  // Contrast under the time row and the date.
+  const rowX = X + (box.w - box.rowW) / 2 * S;
+  const rects = {
+    time: { x: rowX, y: Y + 0.15 * box.em * S, w: box.rowW * S, h: 0.7 * box.em * S, alpha: 1 },
+    date: { x: X + (box.w - box.dateW) / 2 * S, y: Y + box.dateTop * S, w: box.dateW * S, h: 0.11 * box.em * S, alpha: 0.9 },
+  };
+  const out = {};
+  const mdata = wiped ? mask.getImageData(0, 0, faceDev.w, faceDev.h).data : null;
+  for (const [name, r] of Object.entries(rects)) {
+    const vals = [];
+    const nx = wiped ? 60 : 9, ny = wiped ? 16 : 4;
+    for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) {
+      const x = Math.round(r.x + r.w * (ix + 0.5) / nx), y = Math.round(r.y + r.h * (iy + 0.5) / ny);
+      if (x < faceDev.x || y < faceDev.y || x >= faceDev.x + faceDev.w || y >= faceDev.y + faceDev.h) continue;
+      if (!onScreen(x, y, dpr)) continue;
+      if (wiped) {
+        const a = mdata[((y - faceDev.y) * faceDev.w + (x - faceDev.x)) * 4 + 3] / 255;
+        if (a < 0.75) continue;   // only points well inside the letters
+        vals.push(ratio(after(x, y), before(x, y)));
+      } else {
+        const bg = shadeAt(box, X, Y, S, x, y, before(x, y), darkInk);
+        const seen = inkRgb.map((v, i) => bg[i] + (v - bg[i]) * r.alpha);
+        vals.push(ratio(seen, bg));
+      }
+    }
+    out[name] = sortNum(vals);
+  }
+  // Wiped, a drop over a letter looks the same as over the fog, so the very lowest
+  // values are drops; the 10th percentile stands for the letters.
+  out.low = (name) => {
+    const v = out[name];
+    return v.length ? (wiped ? v[Math.floor(v.length * 0.1)] : v[0]) : undefined;
+  };
+  return out;
+}
+
+function clipToScreens(ctx, dpr) {
+  ctx.beginPath();
+  for (const s of view.screens) ctx.rect(s.r.x * dpr, s.r.y * dpr, s.r.w * dpr, s.r.h * dpr);
+  ctx.clip();
+}
+
+/* ---------- readout ---------- */
+const worstLog = [];
+function show(id, v) {
+  const el = document.getElementById(id);
+  if (v === undefined || !isFinite(v)) { el.textContent = '–'; el.className = ''; return; }
+  el.textContent = v.toFixed(1) + ':1';
+  el.className = v >= 4.5 ? 'ok' : 'low';
+}
+function updateReadout(m) {
+  const h = hoursNow();
+  document.getElementById('r-light').textContent = `${hhmm(h)} · ${lightAt(h).name}`;
+  document.getElementById('r-time-label').textContent =
+    state.clock === 'wiped' ? 'Wiped letters vs fog, low' : 'Time text, lowest';
+  if (m) {
+    show('r-time', m.low('time'));
+    show('r-time-med', m.time[Math.floor(m.time.length / 2)]);
+    show('r-date', m.low('date'));
+    const now = performance.now();
+    const w = Math.min(m.low('time') ?? Infinity, m.low('date') ?? Infinity);
+    if (isFinite(w)) worstLog.push({ at: now, v: w });
+    while (worstLog.length && now - worstLog[0].at > 60000) worstLog.shift();
+    show('r-worst', worstLog.length ? Math.min(...worstLog.map((x) => x.v)) : undefined);
+  }
+  document.getElementById('r-cost').textContent = `${costMs.toFixed(1)} ms a frame`;
+}
+
+/* ---------- loop ---------- */
+let sampleDue = 0;
+let drawn = 0, drawnSince = performance.now();
+function frame(nowMs) {
+  const dt = Math.min(1, (nowMs - lastReal) / 1000);
+  lastReal = nowMs;
+  simTime += dt * state.speed * (state.reduced ? REDUCED_SPEED : 1);
+  if (clockTick()) plan();
+  if (!state.fps || nowMs - lastDraw >= 1000 / FPS - 2) {
+    lastDraw = nowMs;
+    const measure = nowMs >= sampleDue;
+    const m = draw(measure);
+    drawn++;
+    if (measure) { sampleDue = nowMs + 1000; updateReadout(m); }
+  }
+  if (nowMs - drawnSince >= 1000) {
+    document.getElementById('r-fps').textContent = String(Math.round(drawn * 1000 / (nowMs - drawnSince)));
+    drawn = 0;
+    drawnSince = nowMs;
+  }
+  if (state.tod !== 'set') {
+    const h = hoursNow();
+    hourInput.value = String(Math.round(h * 4) / 4);
+    hourOut.textContent = hhmm(h);
+  }
+  requestAnimationFrame(frame);
+}
+
+function fadeIn(seconds) {
+  for (const el of [glCanvas, inkCanvas]) {
+    el.style.transition = 'none';
+    el.style.opacity = '0';
+    void el.offsetWidth;
+    el.style.transition = `opacity ${seconds}s ease-in-out`;
+    el.style.opacity = '1';
+  }
+}
+function restart() {
+  shownAt = simTime;
+  build();
+  fadeIn(START_FADE);
+}
+
+// The contrast at every hour, where the Clock is now.
+function measureDay() {
+  const dayEl = document.getElementById('day');
+  dayEl.replaceChildren();
+  const cells = [];
+  for (let h = 0; h < 24; h++) {
+    const m = draw(true, h + 0.001);
+    const t = m.low('time'), d = m.low('date');
+    const div = document.createElement('div');
+    const low = Math.min(t ?? Infinity, d ?? Infinity);
+    div.innerHTML = `<b>${String(h).padStart(2, '0')}:00</b>` +
+      `<span class="${(t ?? 0) >= 4.5 ? 'ok' : 'low'}">${t ? t.toFixed(1) : '–'}</span> / ` +
+      `<span class="${(d ?? 0) >= 4.5 ? 'ok' : 'low'}">${d ? d.toFixed(1) : '–'}</span>`;
+    div.title = `Lowest for the time / the date at ${h}:00`;
+    cells.push(div);
+    if (!isFinite(low)) div.style.opacity = '0.5';
+  }
+  dayEl.append(...cells);
+  draw();
+}
+
+/* ---------- controls ---------- */
+const hourInput = document.getElementById('hour');
+const hourOut = document.getElementById('hour-out');
+const on = (id, fn) => document.getElementById(id).addEventListener('change', (e) => fn(e.target.value));
+on('layout', (v) => { state.layout = v; restart(); });
+on('zoom', (v) => { state.zoom = v; build(); });
+on('tod', (v) => {
+  state.tod = v;
+  hourInput.disabled = v !== 'set';
+  if (v === 'fast') fastStart = { real: performance.now(), hour: hoursNow() };
+  if (v === 'set') state.hour = Number(hourInput.value);
+});
+hourInput.addEventListener('input', () => { state.hour = Number(hourInput.value); hourOut.textContent = hhmm(state.hour); });
+on('clockmode', (v) => {
+  state.clock = v;
+  worstLog.length = 0;
+  for (const id of ['shade', 'inkday']) document.getElementById(id).disabled = v !== 'font';
+});
+on('shade', (v) => { state.shade = v; });
+on('inkday', (v) => { state.inkDay = v; });
+on('fog', (v) => { state.fog = Number(v); });
+on('beads', (v) => { state.beads = Number(v); });
+on('runs', (v) => { state.runs = Number(v); });
+on('level', (v) => { state.level = Number(v); });
+on('motion', (v) => { state.reduced = v === 'reduced'; });
+on('fps', (v) => { state.fps = Number(v); });
+on('speed', (v) => { state.speed = Number(v); });
+on('guides-opt', (v) => { state.guides = v === 'on'; drawGuides(); });
+document.getElementById('measure').addEventListener('click', measureDay);
+document.getElementById('restart').addEventListener('click', restart);
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'h' || e.key === 'H') && !['SELECT', 'INPUT'].includes(e.target.tagName)) {
+    panel.hidden = !panel.hidden;
+    build();
+  }
+});
+window.addEventListener('resize', () => build());
+
+restart();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

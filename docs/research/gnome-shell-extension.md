@@ -164,6 +164,89 @@ Clutter make no stable-API promise and change between releases, so the less of t
 extension touches, the less breaks later. That is why it uses GNOME Shell's own split
 (decision S1, 2026-12-18) rather than its own Cogl pipeline.
 
+## Rain: ways to simulate the drops (2026-12-19)
+
+What the owner asked for after the first rain study (`design/rain.html`, whose drops are
+drawn by the shader from the time alone): rain should spatter on the glass, spread a
+little, merge with drops already there and pull back into itself; clinging drops should
+be uneven in size and shape; past a size threshold a drop gets an ever higher chance of
+running down, leaving a trail, merging with drops on its way and cascading; highlights
+must agree with the scene's light. A saver may need particular hardware (such as
+hardware acceleration) and be unavailable without it, but it must work as a GNOME
+extension.
+
+That needs drops that remember what happened to them, which a shader working from the
+time alone can't do.
+
+Documented, checked in the sources at tags 50.0 and 51.0 (GNOME's GitHub mirror):
+
+- **Hardware acceleration can be checked.** `meta_backend_is_rendering_hardware_accelerated()`
+  is public (`src/meta/meta-backend.h:87` in Mutter 50.0 and 51.0). GNOME Shell calls it
+  as `global.backend.is_rendering_hardware_accelerated()` (`js/ui/main.js:1035` at 50.0,
+  `:1033` at 51.0).
+- **Lists of values in a shader:** `Shell.GLSLEffect.set_uniform_float` (50) takes a
+  count and passes arrays on to Cogl (`src/shell-glsl-effect.c:180-189` at 50.0).
+  Mutter 51's `Clutter.ShaderEffect` sets every float uniform with a count of 1
+  (`clutter/clutter/clutter-shader-effect.c:175-178` at 51.0), so arrays don't work
+  there. Separately named uniforms (`u_d0`, `u_d1`, …) work on both, as the Aurora's
+  five blobs do.
+- **Cogl's offscreen drawing is public and introspected in both:** `cogl-offscreen.h`
+  (`cogl_offscreen_new_with_texture`, line 91), `cogl-texture-2d.h`
+  (`cogl_texture_2d_new_with_size`, line 129), `cogl-framebuffer.h`
+  (`cogl_framebuffer_clear4f`, `cogl_framebuffer_draw_rectangle`,
+  `cogl_framebuffer_draw_textured_rectangle`), `cogl-pipeline-layer-state.h`
+  (`cogl_pipeline_set_layer_texture`, line 147) and `cogl-pipeline-state.h`
+  (`cogl_pipeline_set_blend`) are all in `cogl_headers`, which `cogl/cogl/meson.build`
+  introspects. The Cogl context comes from `clutter_backend_get_cogl_context()`
+  (`clutter/clutter/clutter-backend.h:55` at 50.0, `:53` at 51.0).
+- **A shader snippet can read a texture, at any point:** Cogl declares
+  `uniform sampler2D cogl_sampler0` (one per layer) in the generated fragment shader
+  (`cogl/cogl/driver/gl/cogl-pipeline-fragend-glsl.c:261` at 50.0, `:259` at 51.0),
+  with `#define COGL_VERSION 100` and `gl_FragColor`
+  (`cogl/cogl/cogl-glsl-shader-boilerplate.h`), so `texture2D (cogl_sampler0, p)` can
+  be read at neighbouring points, as a surface slope needs.
+- **An effect can supply its own pipeline:** `ClutterOffscreenEffect` has a
+  `create_pipeline (effect, texture)` virtual function (`clutter-offscreen-effect.h:62`,
+  both versions), so a JavaScript effect can add a second texture as another layer.
+  `clutter_texture_content_new_from_texture()` shows a Cogl texture in an actor
+  (`clutter-texture-content.h:45`, both). `clutter_paint_context_get_framebuffer()` is
+  public (`clutter-paint-context.h:60`, both).
+- **An offscreen effect draws its actor again on every frame** (`pre_paint` in
+  `clutter-offscreen-effect.c` at 51.0): an effect on a layer of drop actors sees the
+  drops as they are now.
+
+The options:
+
+| | How | The look asked for | Across seams | Risk | Cost |
+| --- | --- | --- | --- | --- | --- |
+| A | Shader only, each drop's life scripted from the time | No real merging or cascades; repeats | Yes | Lowest | Lowest |
+| B | JS simulation; drops as named uniforms; the shader draws merging blobs | Yes; shapes from a few lobes a drop | Yes, one simulation | Low, as the Aurora | Every pixel checks every drop; about 48 drops a monitor at most |
+| C | JS simulation; each drop a small actor showing one shared drop image, in a hidden layer; that layer's shader turns it into water (merging, surface slope, light) | Yes; uneven shapes from lobes, rotation and stretch | Yes, one simulation | Low: actors and effects, as Shell uses everywhere | One extra pass a monitor; hundreds of actors, most of them still |
+| D | As C, but JS draws the drops straight into one Cogl texture | Yes | Yes, one texture shared by every monitor (one Cogl context) | Medium: direct Cogl drawing from JS, untried | Cheapest of the simulated ones |
+| E | The simulation on the GPU: a water map, updated each frame from the last | The most physical; shapes and timing emerge, hard to direct | Yes, one texture | Highest: feedback between textures, perhaps high-precision formats, untried | Heaviest on the GPU |
+| F | JS simulation drawn by Cairo on the CPU | Yes | Yes | Low | Too slow at full resolution in Shell's own process |
+
+Analysis, not measured:
+
+- B, C and D keep the simulation in plain JavaScript, so it can be unit-tested like the
+  rest of the core, and the rules the owner described (spatter, spread and pull back,
+  merge, a rising chance of running past a size, cascades) are written out directly.
+  One simulation on the shared canvas means drops cross seams.
+- In every option the light in a drop comes from its surface slope: the garden seen
+  through it, upside down (the sky at its bottom), with the edge toward the light lit
+  and the moon at night, so it always agrees with the scene.
+- Everything made (textures, effects, actors) can be destroyed in `disable()`.
+- With a hardware-acceleration gate the Rain never runs in CI, which renders in
+  software; CI could only check that it is skipped cleanly.
+
+Decision (owner, 2026-12-19): **C**, proved first by a throwaway spike in the nested
+session (the drop layer, texture reads at neighbouring points, the frame rate with 500
+drops, and that `disable()` leaves nothing). If C falls short, D next; B if both do; E
+stays the richest but riskiest.
+
+Not verified yet: that Cogl drawing from GJS works in practice (D, E); C's cost with
+hundreds of drop actors; that texture reads behave the same on a GNOME 51 desktop.
+
 ## Sources
 
 - Review guidelines: https://gjs.guide/extensions/review-guidelines/review-guidelines.html
@@ -178,4 +261,6 @@ extension touches, the less breaks later. That is why it uses GNOME Shell's own 
 - Clutter.KeyframeTransition: https://mutter.gnome.org/clutter/class.KeyframeTransition.html
 - Frame clocks per monitor: https://blogs.gnome.org/shell-dev/2020/07/02/splitting-up-the-frame-clock/
 - "Screensavers" extension review: https://extensions.gnome.org/review/76192
+- Mutter at 50.0 and 51.0 (`src/meta/meta-backend.h`, `cogl/cogl/meson.build`, `cogl/cogl/cogl-offscreen.h`, `cogl-texture-2d.h`, `cogl-framebuffer.h`, `cogl/cogl/driver/gl/cogl-pipeline-fragend-glsl.c`, `clutter/clutter/clutter-offscreen-effect.h` and `.c`, `clutter-shader-effect.c`, `clutter-texture-content.h`): https://github.com/GNOME/mutter/tree/50.0 and https://github.com/GNOME/mutter/tree/51.0
+- GNOME Shell at 50.0 and 51.0 (`js/ui/main.js`, `src/shell-glsl-effect.c` at 50.0): https://github.com/GNOME/gnome-shell/tree/50.0 and https://github.com/GNOME/gnome-shell/tree/51.0
 - "Always On Display" extension review: https://extensions.gnome.org/review/73887
