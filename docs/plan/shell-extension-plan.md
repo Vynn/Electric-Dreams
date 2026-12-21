@@ -260,10 +260,19 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
     are at a critical speed and sweep their path clear; trails clear all through, with
     the fog closing in from their sides. Measured on two 4K screens with the spike, in
     steady and in heavy rain: 30 frames a second on every screen, with time to spare
-    (research, "The third study, measured"). The budgets that hold, per monitor: 375
-    drops, 20 of them running, 200 trail pieces; actors changed only where the change
-    would show. An actor stretches along its parent's axes, so trail pieces stay
-    upright. The density and the rest of the look are tuned in the next study pass.
+    (research, "The third study, measured"). Drop actors change only where the change
+    would show, and move by translation, not position.
+    From the look pass (owner, 2026-12-20 and 21), the study's defaults are the owner's
+    settings: past a widest size drops grow longer; runners veer a little toward a drop
+    they take in; heavy clinging drops rest and slip, leaving short streaks; drops taken
+    in or dried up leave clear spots in their shape; both fog over sooner than a trail;
+    and the rain and the number of runners drift over a few minutes. Trail pieces and
+    smudges are drawn by one actor a monitor, under the drops: an actor each ran out of
+    time at 400 a monitor. Measured on two 4K screens with those settings: 30 frames a
+    second on every screen (research, "Trails and smudges as one actor"). The budgets,
+    per monitor: 375 drops, 20 of them running, 800 trail pieces and smudges. Still
+    open: the Clock as a font or wiped in the fog, and where the time of day's light
+    comes from.
 12. **Performance target (owner, 2026-12-19):** every saver is measured against two
     side-by-side 4K screens on reasonable hardware. Figures from the nested window
     (1280×800) are a first check only.

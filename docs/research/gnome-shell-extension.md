@@ -351,7 +351,77 @@ Analysis:
   tuned.
 
 Not verified yet: that texture reads and St background images behave the same on a
-GNOME 51 desktop; that Cogl drawing from GJS works in practice (D, E).
+GNOME 51 desktop. (Drawing with Clutter's paint nodes from GJS works: next section.)
+
+### Trails and smudges as one actor (2026-12-21)
+
+The look pass wanted more trail pieces than the 200 a monitor above, and smudges as
+well: short streaks and clear spots left by drops that don't run. The spike, now running
+the study's own simulation and shader (`make-study.js` takes them from the page), ran
+three times in the owner's GNOME 50.1 session on the same two 4K screens and mirrored
+output, with 375 drops a monitor and 3 or 4 runners. "Pieces" are trail pieces and
+smudges (in the first two runs, stand-ins for smudges), a monitor. "Slowest" is the
+slowest of the three views.
+
+| Run | Pieces | Drawn as | Frames drawn a second, slowest | Longest gap | Frame clock (of 120) | JavaScript a step, mean (worst) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 199 | An actor each | 29.9 | 40 ms | 90.5 | 4.98 ms (6.9) |
+| 1 | 400 | An actor each | 17.7 | 77 ms | 37.1 | 5.20 ms (6.8) |
+| 1 | 600 | An actor each | 10.7 | 102 ms | 21.4 | 5.52 ms (7.5) |
+| 1 | 1,000 | An actor each | 5.8 | 195 ms | 11.6 | 6.79 ms (27.5) |
+| 1 | 190, capped as before | An actor each | 29.8 | 58 ms | 88.0 | 5.00 ms (7.0) |
+| 2 | 194 | An actor each | 29.9 | 77 ms | 89.4 | 4.68 ms (12.1) |
+| 2 | 204 | One actor a monitor | 29.9 | 38 ms | 119.7 | 5.14 ms (7.4) |
+| 2 | 600 | One actor a monitor | 29.9 | 76 ms | 107.7 | 6.93 ms (47.8) |
+| 2 | 1,000 | One actor a monitor | 30.0 | 38 ms | 97.8 | 7.74 ms (11.2) |
+| 2 | 1,500 | One actor a monitor | 29.6 | 77 ms | 88.9 | 9.92 ms (51.4) |
+| 2 | 600 | An actor each | 10.3 | 112 ms | 20.6 | 5.02 ms (6.9) |
+| 3 | 388, the study as tuned | One actor a monitor | 29.9 | 45 ms | 119.9 | 4.12 ms (14.8) |
+| 3 | 521, the hardest gust held | One actor a monitor | 29.9 | 39 ms | 119.2 | 4.83 ms (7.1) |
+| 3 | 800, that filled to the cap | One actor a monitor | 29.8 | 122 ms | 99.6 | 6.48 ms (74.8) |
+
+In run 3 the smudges are the study's own, with the owner's third tuning. Painting the
+pieces took 0.8 to 1.7 ms of JavaScript a step there, for all three views. Heavy drops
+that rest and slip, instead of creeping all the time, cut the drop actors changed a step
+from about 480 to 72 on both monitors.
+
+Documented, checked in the sources at 50.0 and 51.0 (GNOME's GitHub mirror):
+
+- **An actor can paint many rectangles itself.** `vfunc_paint_node(root)` on a
+  `Clutter.Actor` subclass adds a `Clutter.TextureNode` with one
+  `add_texture_rectangle()` a piece, all from one texture
+  (`clutter/clutter/clutter-paint-nodes.c`, `clutter-paint-node.c`). Seen working on
+  50.1.
+- **Not `add_texture_rectangles()` from JavaScript:** its introspection says the list is
+  `n_rects` long, but it holds 8 numbers a rectangle, so GJS would pass the wrong count
+  and Clutter would read past the end (`clutter-paint-node.c`, both).
+- **The texture** comes from `Cogl.Texture2D.new_from_data()`
+  (`cogl/cogl/cogl-texture-2d.h`), colours multiplied by alpha, with the Cogl context
+  Shell's own `js/ui/screenshot.js` uses:
+  `global.stage.context.get_backend().get_cogl_context()`.
+- **Moving an actor by position lays out its parent again**
+  (`clutter_actor_real_queue_relayout`, `clutter/clutter/clutter-actor.c`);
+  `set_translation()` only redraws. `set_no_layout(true)` on the parent keeps showing
+  and hiding to the one actor; Shell sets it on its `uiGroup` (`js/ui/layout.js:223` at
+  50.0, `:211` at 51.0). In the nested window, with 600 pieces, the change took the
+  frame clock from 28.7 to 69.2 ticks a second (one run each).
+- **An uninstalled extension stays on Shell's enabled list**
+  (`js/ui/extensionSystem.js`, 50.1 and 51.0), so installing it again starts it at the
+  next login. The spike's scripts take it off the list.
+
+Analysis:
+
+- An actor a piece costs too much to paint, whatever its size: every actor is painted
+  separately, once for each view, and the mirrored output adds a view. One actor with
+  many rectangles doesn't have that cost, so the drops stay one actor each and
+  everything under them is drawn by one.
+- The budgets that hold, per monitor: 375 drops, 20 of them running, 800 trail pieces
+  and smudges together. (20 runners was measured on 2026-12-20, with 200 pieces; with
+  the new drawing, at most 5.)
+- A few single steps took 48 to 75 ms, with a gap of 76 to 122 ms between frames. The
+  cause isn't known; garbage collection is a guess.
+
+Not verified yet: any of this on a GNOME 51 desktop.
 
 ## Sources
 

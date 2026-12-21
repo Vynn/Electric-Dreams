@@ -22,22 +22,45 @@
   catches. After the spike on two 4K screens (owner, 2026-12-20): running drops go
   straight down and change course only where they meet another drop; trails are clear
   all through and the fog closes in from their sides; on nearly full glass, rain lands
-  on drops already there; at most 20 drops run at once on a monitor. Large runners keep
-  their speed: small ones slow when they merge and catch now and then, and from three
-  times the running size a drop is at its critical speed, never slowing, sweeping its
-  path clear.
+  on drops already there. Large runners keep their speed: small ones slow when they
+  merge and catch now and then, and from three times the running size a drop is at its
+  critical speed, never slowing, sweeping its path clear.
+
+  The look pass (owner, 2026-12-20): a Tuning section in the panel sets the rain, the
+  runners, the trails, the fog, the drops' lens, fine droplets and the garden, and copies
+  the settings as text. Fine droplets are drawn by the shader between the simulated
+  drops, with no actors. Its defaults are the owner's third tuning. From the owner's
+  notes on it: the biggest drops were too wide, so past the widest (1.4 times a new
+  runner's) a drop grows longer instead; critical runners were too slow, so speeds are
+  set in seconds to cross a screen, 50 for the slowest and 3.5 at critical size; and a
+  runner turns a little where it meets a drop: it veers toward the water it took in for
+  a moment, then runs straight down again. A trail is one piece for each straight
+  stretch of a runner's path, joined end to end, narrowing once along its whole length
+  toward its older end, which the fog takes back first.
+
+  Smudges and gusts (owner, 2026-12-21), after a second tuning (a third set the
+  values that are the defaults now). Heavy clinging drops no longer creep all the time: they rest, slip a
+  little and rest again, and each slip leaves a short streak above the drop. A drop that
+  another takes in, or that dries up, leaves a clear spot in its own shape. Both are
+  thinner than a trail and fog over sooner: a streak from its top, a spot from its edges.
+  The rain and the number of drops running drift up and down over a few minutes, the
+  runners a little behind the rain.
 
   How it's made follows plan decision 11 (option C), so the extension can follow it:
   - The drops are simulated in plain JavaScript on the shared canvas, 30 steps a second,
     in units where the primary monitor is 800 high (as in spikes/rain/bench.js), so they
     take the same share of any screen, and cross seams.
   - Each drop is one sprite, as each will be one actor: one of eight irregular drop
-    shapes, or a running drop's, turned and stretched. Trail pieces are soft sprites
-    too. They're drawn into a hidden water layer, one per monitor, composited as Clutter
-    does (premultiplied, over): trail pieces in blue, then drops in white on top. So red
+    shapes, or a running drop's, turned and stretched. Trail pieces and smudges are
+    soft, upright sprites, which the extension draws all together in one actor a monitor
+    (measured with the spike, 2026-12-21). They're drawn into a hidden water layer, one per monitor, composited as Clutter
+    does (premultiplied, over): smudges and trail pieces in blue, then drops in white on top. So red
     is the water's depth and blue minus red is where a trail has cleared the fog.
   - At most 375 drops a monitor, a quarter under the 500 the spike measured on two 4K
-    screens; past that the oldest small ones dry up. Trail pieces are capped at 200.
+    screens; past that the oldest small ones dry up. Trail pieces and smudges are
+    capped at 800 together (1,000 kept 30 frames a second on those screens; past 760 the
+    oldest smudges fade out, then the oldest trails), and runners at 20; the tuning panel
+    stops at these budgets.
   - The glass shader (GLASS_DECLARATIONS and GLASS_CODE, a Cogl snippet in GLSL 1.10)
     works out the garden for every pixel (the first version's, GARDEN_DECLARATIONS),
     and reads one texture, this monitor's water layer (cogl_sampler0, as the spike
@@ -125,6 +148,19 @@
   .day b { display: block; font-weight: 400; color: #b5b2ad; }
   .day:empty { display: none; }
   .hint { margin: 8px 0 0; color: #b5b2ad; font-size: 12px; }
+  .tuning { margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid rgb(255 255 255 / 0.1); }
+  .tuning summary { cursor: pointer; font-weight: 600; }
+  .tuning summary:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; border-radius: 4px; }
+  .tuning h2 { margin: 12px 0 2px; font-size: 12px; font-weight: 600; color: #b5b2ad; }
+  .tuning .row { grid-template-columns: 150px 1fr; }
+  .slider { display: grid; grid-template-columns: 1fr 52px; gap: 8px; align-items: center; }
+  .slider output { font-variant-numeric: tabular-nums; text-align: right; }
+  .tuning textarea {
+    width: 100%; margin-top: 6px; font: 11px/1.35 ui-monospace, monospace; color: #ecebe8;
+    background: #23252b; border: 1px solid rgb(255 255 255 / 0.18); border-radius: 6px; padding: 6px; resize: vertical;
+  }
+  .tuning textarea:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 1px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -184,36 +220,6 @@
       <option value="none">Nothing</option>
     </select>
   </div>
-  <div class="row"><label for="fog">Fog</label>
-    <select id="fog">
-      <option value="0.9">Heavy</option>
-      <option value="0.65" selected>Fogged</option>
-      <option value="0.35">Light</option>
-      <option value="0">Clear glass</option>
-    </select>
-  </div>
-  <div class="row"><label for="rain">Rain</label>
-    <select id="rain">
-      <option value="24">Heavy</option>
-      <option value="12" selected>Steady</option>
-      <option value="5">Light</option>
-      <option value="0">Stopped</option>
-    </select>
-  </div>
-  <div class="row"><label for="runs">Drops run</label>
-    <select id="runs">
-      <option value="28">Often</option>
-      <option value="40" selected>Sometimes</option>
-      <option value="60">Rarely</option>
-    </select>
-  </div>
-  <div class="row"><label for="level">Brightness</label>
-    <select id="level">
-      <option value="1">100 %</option>
-      <option value="0.75" selected>75 %</option>
-      <option value="0.55">55 % (the Aurora's)</option>
-    </select>
-  </div>
   <div class="row"><label for="motion">Motion</label>
     <select id="motion">
       <option value="normal" selected>Normal</option>
@@ -250,6 +256,19 @@
     <button type="button" id="restart">Start again</button>
     <button type="button" id="dry">Dry glass</button>
   </div>
+  <details class="tuning" id="tuning">
+    <summary>Tuning</summary>
+    <p class="hint">Changes show at once and are kept in this browser. The simulation's
+      limits stop at the budgets measured on two 4K screens. "Copy settings" copies them
+      as text to paste back.</p>
+    <div id="tune-rows"></div>
+    <div class="buttons">
+      <button type="button" id="tune-copy">Copy settings</button>
+      <button type="button" id="tune-reset">Reset to defaults</button>
+    </div>
+    <label class="sr-only" for="tune-out">Settings as text</label>
+    <textarea id="tune-out" rows="5" readonly></textarea>
+  </details>
   <div class="readout">
     <div><span>Light</span><span id="r-light">–</span></div>
     <div><span id="r-time-label">Time text, lowest</span><span id="r-time">–</span></div>
@@ -257,7 +276,8 @@
     <div><span>Date, lowest</span><span id="r-date">–</span></div>
     <div><span>Worst, last minute</span><span id="r-worst">–</span></div>
     <div><span>Drops, busiest monitor</span><span id="r-drops">–</span></div>
-    <div><span>Trail pieces, busiest monitor</span><span id="r-trails">–</span></div>
+    <div><span>Trail pieces + smudges, busiest</span><span id="r-trails">–</span></div>
+    <div><span>Rain now, spatters a second</span><span id="r-rain">–</span></div>
     <div><span>Running now, merges a minute</span><span id="r-runs">–</span></div>
     <div><span>Simulation, a step</span><span id="r-sim">–</span></div>
     <div><span>Drawing (JS and GL calls)</span><span id="r-cost">–</span></div>
@@ -291,6 +311,8 @@ uniform vec3 u_leaf_hi;
 uniform vec3 u_lawn;
 uniform vec3 u_glint;
 uniform float u_moon;       // 1 on a moonlit night, 0 by day
+uniform float u_blur;       // tuning: how far out of focus, 1 as designed
+uniform float u_glints;     // tuning: light caught on wet leaves, 1 as designed
 
 float ed_hash(vec2 p) {
   return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -315,7 +337,7 @@ float ed_fbm(vec2 p) {
 // The garden at s, out of focus. sharp, 0 to 1, narrows the blur.
 vec3 ed_garden(vec2 s, float sharp) {
   vec2 o = vec2(u_seed * 71.0, u_seed * 37.0);
-  float blur = mix(0.07, 0.03, sharp);
+  float blur = mix(0.07, 0.03, sharp) * u_blur;
   float t = u_time;
   float aspect = u_canvas.x / u_canvas.y;
 
@@ -338,11 +360,17 @@ vec3 ed_garden(vec2 s, float sharp) {
   float farTop = 0.08 + 0.3 * ed_fbm(vec2(s.x * 2.6, 7.0) + o);
   float far = smoothstep(farTop - blur, farTop + blur, s.y) * (1.0 - lawn);
   col = mix(col, mix(leaves, u_sky, 0.35), far);
+  // A trunk may stand in each cell, somewhere in its middle. Its soft edge reaches into
+  // the cells beside it, so each point looks at three; the edge stops short of a fourth.
   float tx = s.x / 0.23;
-  float tcell = floor(tx);
-  float th = ed_hash(vec2(tcell, 5.0) + o);
-  float trunk = (1.0 - smoothstep(0.02, 0.02 + blur * 3.0, abs(fract(tx) - 0.3 - 0.4 * th) * 0.23)) *
-                step(th, 0.55) * smoothstep(farTop + 0.12, farTop + 0.3, s.y) * (1.0 - lawn);
+  float trunk = 0.0;
+  for (int i = -1; i <= 1; i++) {
+    float tcell = floor(tx) + float(i);
+    float th = ed_hash(vec2(tcell, 5.0) + o);
+    float away = abs(tx - tcell - 0.3 - 0.4 * th) * 0.23;
+    trunk = max(trunk, (1.0 - smoothstep(0.02, min(0.02 + blur * 3.0, 0.29), away)) * step(th, 0.55));
+  }
+  trunk *= smoothstep(farTop + 0.12, farTop + 0.3, s.y) * (1.0 - lawn);
   col = mix(col, u_leaf * 0.55, trunk * 0.7);
 
   // Nearer trees and hedges, fuller and richer, with a few gaps of sky.
@@ -369,7 +397,7 @@ vec3 ed_garden(vec2 s, float sharp) {
       float r = mix(0.2, 0.45, ed_hash(cell + o + 11.0));
       float disc = 1.0 - smoothstep(r * mix(0.55, 0.8, sharp), r, length(g - c));
       float b = (0.3 + 0.7 * fract(h * 13.0)) * (0.65 + 0.35 * sin(t * (0.4 + h) + h * 40.0));
-      col += u_glint * disc * b * step(h, 0.32) * (0.25 + 0.75 * max(trees, shrub)) * 0.2;
+      col += u_glint * disc * b * step(h, 0.32) * (0.25 + 0.75 * max(trees, shrub)) * 0.2 * u_glints;
     }
   }
   return col;
@@ -391,12 +419,38 @@ uniform float u_fog;        // how fogged the glass is, 0 to 1
 uniform float u_grain_seed; // changes a few times a second
 uniform float u_level;      // overall brightness
 uniform float u_debug;      // 0 the picture, 1 the water layer
+// From the tuning panel; constants once the look is settled.
+uniform float u_fog_uneven; // how uneven the fog is, 0 to 1
+uniform float u_fog_low;    // how much more fog there is low on the glass
+uniform float u_fog_grain;  // the condensation's grain
+uniform float u_fog_drops;  // how much of the fog lies over drops, 0 to 1
+uniform float u_lens;       // how wide a drop sees, in canvas heights from its middle
+uniform float u_lens_light; // how much a drop brightens what it shows
+uniform float u_rim;        // how dark a drop's rim is, 0 to 1
+uniform float u_edge;       // how soft a drop's edge is, in depth
+uniform float u_mist;       // fine droplets: how many, 0 to 1
+uniform float u_mist_size;  // fine droplets: the largest radius, in logical pixels
 
 const float ED_DEPTH = 0.42;    // the water layer's depth at a drop's edge (its sprites')
-const float ED_LENS = 0.30;     // how wide a drop sees, in canvas heights from its middle
 
 float ed_depth(vec2 uv) {
   return texture2D(cogl_sampler0, uv).r;
+}
+
+// Fine droplets between the simulated drops, drawn here rather than as actors: each
+// cell of the glass may hold one, which swells and dries over a minute or two. Returns
+// where q lies in it (xy, -1 to 1 across, y down) and how much it covers q (z).
+vec3 ed_mist(vec2 q) {
+  float cell = u_mist_size * 4.0;
+  vec2 c = floor(q / cell);
+  float h = ed_hash(c + vec2(u_seed * 37.0, 5.3));
+  if (h > u_mist)
+    return vec3(0.0);
+  vec2 centre = (c + 0.3 + 0.4 * vec2(ed_hash(c + 1.7), ed_hash(c + 9.2))) * cell;
+  float life = 0.5 + 0.5 * sin(u_time * (0.04 + 0.06 * fract(h * 7.0)) + h * 40.0);
+  float r = u_mist_size * (0.35 + 0.65 * fract(h * 13.0)) * smoothstep(0.05, 0.4, life);
+  vec2 n = (q - centre) / max(r, 0.001);
+  return vec3(n, clamp((1.0 - length(n)) * r * u_px, 0.0, 1.0));
 }
 
 // The glass at q (logical pixels of the canvas), wuv its place in this monitor's water
@@ -413,27 +467,38 @@ vec3 ed_glass(vec2 q, vec2 wuv, float fog) {
 
   // Fog lifts the light toward its own colour, more low on the glass, with a fine grain
   // of condensation; a trail clears it, and the garden there is a little sharper.
-  float f = u_fog * fog * (0.75 + 0.5 * ed_fbm(q / 240.0 + o)) * (0.85 + 0.3 * s.y);
+  float f = u_fog * fog * (1.0 - 0.5 * u_fog_uneven + u_fog_uneven * ed_fbm(q / 240.0 + o)) *
+            (1.0 - 0.5 * u_fog_low + u_fog_low * s.y);
   f = clamp(f, 0.0, 1.0) * (1.0 - clear);
-  vec3 col = ed_garden(s, max(1.0 - fog, 0.3 * clear));
-  col = mix(col, u_fog_col, f * 0.6);
-  col += (ed_hash(floor(q * u_px) + o) - 0.5) * 0.035 * f;
+  vec3 garden = ed_garden(s, max(1.0 - fog, 0.3 * clear));
+  vec3 col = mix(garden, u_fog_col, f * 0.6);
+  col += (ed_hash(floor(q * u_px) + o) - 0.5) * u_fog_grain * f;
+
+  // Fine droplets, swept away where a drop has run: each a tiny lens lit as the drops
+  // are, brighter at its bottom (the sky), darker at its rim, under some of the fog.
+  vec3 m = ed_mist(q);
+  float mist = m.z * (1.0 - clear);
+  if (mist > 0.0) {
+    vec3 mcol = garden * (0.8 + 0.45 * smoothstep(-0.3, 0.9, m.y)) * u_lens_light;
+    mcol *= 1.0 - u_rim * 0.7 * smoothstep(0.5, 1.0, length(m.xy));
+    col = mix(col, mix(mcol, u_fog_col, f * 0.6 * u_fog_drops), mist);
+  }
 
   // A drop is a small lens. Its depth rises from its edge to its middle; rho runs from
   // 0 in the middle to 1 at the edge, and the slope points inward. So the view through
   // it reaches further out the nearer the edge, on the far side: the garden wide, upside
   // down (the sky at its bottom) and sharper, a little brighter, darker at the rim where
-  // the water bends the light away.
-  float water = smoothstep(ED_DEPTH - 0.015, ED_DEPTH + 0.025, depth);
+  // the water bends the light away, under some of the fog.
+  float water = smoothstep(ED_DEPTH - 0.6 * u_edge, ED_DEPTH + u_edge, depth);
   if (water > 0.0) {
     vec2 d = vec2(max(0.6 * u_unit, 1.0)) / u_size;
     vec2 slope = vec2(ed_depth(wuv + vec2(d.x, 0.0)) - ed_depth(wuv - vec2(d.x, 0.0)),
                       ed_depth(wuv + vec2(0.0, d.y)) - ed_depth(wuv - vec2(0.0, d.y)));
     float rho = sqrt(1.0 - clamp((depth - ED_DEPTH) / (1.0 - ED_DEPTH), 0.0, 1.0));
     vec2 inward = slope / max(length(slope), 0.0001);
-    vec3 dcol = ed_garden(s + inward * rho * ED_LENS, 1.0) * 1.12;
-    dcol *= 1.0 - 0.6 * smoothstep(0.6, 0.98, rho);
-    col = mix(col, dcol, water);
+    vec3 dcol = ed_garden(s + inward * rho * u_lens, 1.0) * u_lens_light;
+    dcol *= 1.0 - u_rim * smoothstep(0.6, 0.98, rho);
+    col = mix(col, mix(dcol, u_fog_col, f * 0.6 * u_fog_drops), water);
   }
 
   if (u_debug > 0.5)
@@ -596,31 +661,50 @@ const colonOpacity = (t) => 0.35 + 0.5 * swing(t, 2);
 
 /* =====================================================================================
  * The drops: a simulation in plain JavaScript, in units where the primary monitor is
- * 800 high, stepped 30 times a second. Nothing here draws; the sprites come after.
+ * 800 high, stepped 30 times a second. Nothing here draws; the sprites come after. Most
+ * of its numbers are in `tune`, set from the tuning panel.
  * ===================================================================================== */
 const UNIT_H = 800;              // the primary monitor's height, in units
 const STEP = 1 / 30;             // seconds a step
 const MAX_STEPS = 8;             // most steps a frame, when previewing faster
-const DROPS_A_MONITOR = 375;     // a quarter under the 500 the spike measured (owner, 2026-12-20)
-const RUNNING_A_MONITOR = 20;    // drops running at once; others wait, growing
-const TRAILS_A_MONITOR = 200;    // trail pieces
+const TRAILS_A_MONITOR = 800;    // trail pieces (one a straight stretch) and smudges
+const TRAILS_KEPT = 760;         // past this many, the oldest smudges fade out, then the
+                                 // oldest trails (TRAIL_FADE), leaving room for those fading
+const TRAIL_FADE = 2;            // seconds: a trail or smudge past the cap fades out
+const RUNNERS_MOST = 20;         // runners a monitor, however strong the gust
 const SHAPES = 8;                // irregular shapes for clinging drops
-const SPREAD = 0.06;             // seconds: a spatter spreads, then pulls back
+const TAPERS = 8;                // trail pieces: images narrowing by 8 ratios (see makeAtlas)
 const SETTLE = 0.16;             // seconds: a merged drop rounds up again
-const FOG_RETURN = 24;           // seconds for a trail to fog over again
-const TRAIL_STEP = 18;           // units between trail pieces
 const PREWARM = 20;              // seconds of rain on the glass before the first frame
 const GRID = 48;                 // units: the cells drops are looked up in
-const CREEP = 2.2;               // units a second: the most a heavy clinging drop creeps
+const SLIP_SPEED = 14;           // units a second: how fast a heavy clinging drop slips
+const SPOT_LEAST = 1.5;          // units: smaller drops leave no spot (4 pixels on 4K)
+const SPOT_AGE = 0.5;            // seconds: nor do drops that had only just landed
+const SPOT_SHIFT = 0.4;          // radii: a merge pulling a drop further leaves its spot
+const TURNS = 8;                 // a spot's shape comes in this many turns (makeAtlas)
+const GUSTS = [[173, 0.55], [71, 0.3], [41, 0.15]];   // seconds a wave, and its share
+const GUST_LAG = 10;             // seconds the runners follow the rain
 const FULL = 0.9;                // past this share of the budget, rain lands on drops
 const RUN_SLOW = 1.5;            // below this many times the running size, a merge slows a
                                  // runner by its share of the water, and it may catch
-const RUN_CRIT = 3;              // from this many times, a runner is at its critical speed:
-                                 // it never slows, never catches, and sweeps its path clear
+const VEER_TIME = 0.12;          // seconds: a veer fades (most of it within a third of one)
+const LONGEST = 2;               // past the widest, a drop grows longer, to this many times
+const VEER_STEP = 0.5;           // units: a veering runner's trail starts a new piece this far
+                                 // sideways (0.5 is 1.35 pixels on a 4K screen)
 
-// A drop's radius from its water, in units: half as wide again as the second version's
-// (owner, 2026-12-20).
-const radiusOf = (m) => Math.sqrt(m) * 1.35;
+// A drop's radius from its water, in units: it grows with the water up to the widest
+// (tune.widest times a new runner's), and past that the drop grows longer instead
+// (longOf(), a factor on its height), as a big drop on a pane does.
+const capMass = () => tune.runMass * tune.widest ** 2;
+const radiusOf = (m) => Math.sqrt(Math.min(m, capMass())) * 1.35 * tune.size;
+const longOf = (m) => Math.min(LONGEST, Math.sqrt(Math.max(1, m / capMass())));
+
+// Running speeds, in units a second, from the seconds a runner takes to cross a screen
+// (800 units): the slowest, and the critical speed. fastOf(): how fast a runner is, 0
+// to 1, for how long it looks and how often it leaves beads.
+const slowSpeed = () => UNIT_H / tune.slowCross;
+const critSpeed = () => UNIT_H / tune.critCross;
+const fastOf = (vy) => Math.sqrt(clamp(vy / (0.8 * critSpeed()), 0, 1));
 
 // A small seeded random generator, so a seed gives the same drop shapes.
 function rng(a) {
@@ -633,10 +717,15 @@ function rng(a) {
 }
 
 const sim = {
-  drops: [], trails: [], monitors: [], width: 0, height: 0,
-  rainDue: 0, runMass: 40, rain: 12,
-  merges: [], kicks: 0, stepMs: 0,
+  drops: [], trails: [], monitors: [], width: 0, height: 0, time: 0,
+  slides: [], spots: [], rainDue: 0, merges: [], kicks: 0, stepMs: 0, rainNow: 0, runnersNow: 0,
+  phases: GUSTS.map(() => Math.random()),
 };
+
+// How hard it rains at time t, from -1 (a lull) to 1 (a gust): slow waves that don't
+// repeat together. One rain for every monitor.
+const gustAt = (t) => GUSTS.reduce((a, [period, share], i) =>
+  a + share * Math.sin(2 * Math.PI * (t / period + sim.phases[i])), 0);
 
 // The canvas and monitors in units, from the layout (logical pixels). Each monitor
 // also keeps, from the last step, its clinging drops and how many drops run on it.
@@ -653,6 +742,8 @@ function simLayout(ms, canvas, primary) {
 function simReset() {
   sim.drops = [];
   sim.trails = [];
+  sim.slides = [];
+  sim.spots = [];
   sim.rainDue = 0;
   sim.merges = [];
   for (const mon of sim.monitors) { mon.here = []; mon.running = 0; }
@@ -664,24 +755,104 @@ const monitorOf = (x, y) => sim.monitors.find((mon) => within(mon, x, y));
 function addDrop(x, y, m, extra) {
   const d = {
     x, y, m, age: 0, shape: Math.floor(Math.random() * SHAPES), turn: Math.random() * Math.PI * 2,
-    stretch: 0.85 + Math.random() * 0.3, running: false, vy: 0, stall: 0,
-    sinceBead: 0, tx: x, ty: y, squash: 0, axis: 0, squashAge: 1, dry: false, dead: false,
+    stretch: 0.85 + Math.random() * 0.3, running: false, vy: 0, vx: 0, py: y, stall: 0,
+    sinceBead: 0, trail: null, slip: null, slide: null, squash: 0, axis: 0, squashAge: 1, dry: false, dead: false,
   };
   if (extra) Object.assign(d, extra);
   sim.drops.push(d);
   return d;
 }
 
+// How much a runner of mass m still slows and wavers: 1 below RUN_SLOW times the running
+// size, 0 from tune.crit times (critical speed), easing between.
+const slowing = (m) => 1 - clamp((m / tune.runMass - RUN_SLOW) / Math.max(tune.crit - RUN_SLOW, 0.01), 0, 1);
+
+// A runner's trail: one piece for each straight stretch of its path, each from y0
+// (cleared at time t0) down to y1 (cleared at t1), joined end to end. The trail grows
+// as the drop runs; where the drop veers, a new piece starts every VEER_STEP sideways.
+// It narrows once along its whole length, toward its older end, and the fog closes in
+// on all of it together (see trailNow()). w: half its width, in units, at the widest.
+// fading: when the cap began fading it out, if it has.
+function openTrail(d) {
+  const s = slowing(d.m);
+  d.trail = { pieces: [{ x: d.x, y0: d.y, y1: d.y, t0: sim.time, t1: sim.time }],
+    w: radiusOf(d.m) * tune.trailWidth * (1 + 0.25 * (1 - s)), open: true, fading: null };
+  sim.trails.push(d.trail);
+}
+function closeTrail(d) {
+  if (d.trail) d.trail.open = false;
+  d.trail = null;
+}
+const headOf = (tr) => tr.pieces[tr.pieces.length - 1];
+// Where a trail still shows now: its pieces from the top (the fog has taken back what
+// was cleared longer than `back` seconds ago) to the bottom, and how much of its width is
+// left (the fog closing in from its sides, and the cap fading it out). Slides, too.
+function trailNow(tr, back = tune.fogReturn) {
+  const pieces = [];
+  for (const p of tr.pieces) {
+    const span = p.t1 - p.t0;
+    const gone = span > 0 ? clamp((sim.time - back - p.t0) / span, 0, 1) : (sim.time - back >= p.t0 ? 1 : 0);
+    if (gone < 1) pieces.push({ x: p.x, top: p.y0 + (p.y1 - p.y0) * gone, bottom: p.y1 });
+  }
+  const fade = tr.fading === null ? 1 : clamp(1 - (sim.time - tr.fading) / TRAIL_FADE, 0, 1);
+  return { pieces, width: Math.sqrt(clamp(1 - (sim.time - headOf(tr).t1) / back, 0, 1)) * fade };
+}
+
+// A heavy clinging drop slips: it slides a little way down, easing in and out, and rests
+// again. The streak it clears is a slide: made like a trail, a piece a slip, but drawn as
+// one sprite, from the top the fog has left to the drop. After a merge has moved the drop
+// off its streak, or once the fog has taken it all, the next slip starts a new one.
+function startSlip(d) {
+  const far = tune.slipLen * 2 * radiusOf(d.m) * (0.6 + 0.8 * Math.random());
+  d.slip = { far, time: 0.25 + far / SLIP_SPEED, u: 0 };
+  if (!tune.smudge) return;
+  const last = d.slide && headOf(d.slide);
+  if (!last || d.slide.gone || Math.abs(d.x - last.x) > VEER_STEP || Math.abs(d.y - last.y1) > VEER_STEP) {
+    d.slide = { pieces: [], w: 0, open: true, fading: null, gone: false };
+    sim.slides.push(d.slide);
+  }
+  d.slide.pieces.push({ x: d.x, y0: d.y, y1: d.y, t0: sim.time, t1: sim.time });
+  d.slide.w = Math.max(d.slide.w, radiusOf(d.m) * tune.trailWidth);
+}
+function slip(d, dt) {
+  const u = d.slip.u, head = d.slide && headOf(d.slide);
+  // Pulled aside by a merge as it slips, it leaves the streak behind.
+  if (head && (d.slide.gone || Math.abs(d.x - head.x) > VEER_STEP || Math.abs(d.y - head.y1) > VEER_STEP)) d.slide = null;
+  d.slip.u = Math.min(1, u + dt / d.slip.time);
+  d.y += d.slip.far * (ease(d.slip.u) - ease(u));
+  if (d.slide) {
+    head.y1 = d.y;
+    head.t1 = sim.time;
+  }
+  if (d.slip.u >= 1) d.slip = null;
+}
+
+// The clear spot a drop leaves where it was, in its own shape (in the nearest of TURNS
+// turns): when another takes it in, when it dries up, when it starts to run, and when a
+// merge pulls it aside. It also rounds off the end of a streak or trail there. The fog
+// closes in on it from its edges.
+function leaveSpot(d) {
+  const r = radiusOf(d.m);
+  if (!tune.smudge || r < SPOT_LEAST || d.age < SPOT_AGE) return;
+  const turn = Math.round(d.turn / (2 * Math.PI) * TURNS) % TURNS;
+  sim.spots.push({ x: d.x, y: d.y, r, cell: spotCell(d.shape, turn), t: sim.time, fading: null });
+}
+const spotNow = (sp) => Math.sqrt(clamp(1 - (sim.time - sp.t) / tune.smudgeFog, 0, 1)) *
+  (sp.fading === null ? 1 : clamp(1 - (sim.time - sp.fading) / TRAIL_FADE, 0, 1));
+
 function startRun(d) {
   const mon = monitorOf(d.x, d.y);
-  if (mon && mon.running >= RUNNING_A_MONITOR) return false;   // it waits its turn
+  if (mon && mon.running >= sim.runnersNow) return false;   // it waits its turn
   if (mon) mon.running++;
+  leaveSpot(d);
+  d.slip = null;
+  d.slide = null;   // its streak stays, and fogs over
   d.running = true;
   d.vy = 0;
+  d.vx = 0;
   d.stall = 0;
-  d.tx = d.x;
-  d.ty = d.y;
   d.sinceBead = 0;
+  openTrail(d);
   return true;
 }
 
@@ -692,7 +863,7 @@ function spatter() {
   let pick = Math.random() * sim.area, mon = sim.monitors[0];
   for (const m of sim.monitors) { pick -= m.w * m.h; if (pick <= 0) { mon = m; break; } }
   const m = 2.5 + 24 * Math.random() ** 2.2;
-  const full = clamp((mon.here.length / DROPS_A_MONITOR - FULL) / (1 - FULL), 0, 1);
+  const full = clamp((mon.here.length / tune.drops - FULL) / (1 - FULL), 0, 1);
   if (mon.here.length && Math.random() < full) {
     const d = mon.here[Math.floor(Math.random() * mon.here.length)];
     if (!d.dead && !d.dry) {
@@ -713,15 +884,11 @@ function spatter() {
   }
 }
 
-// How much a runner of mass m still slows and wavers: 1 below RUN_SLOW times the running
-// size, 0 from RUN_CRIT times (critical speed), easing between.
-const slowing = (m) => 1 - clamp((m / sim.runMass - RUN_SLOW) / (RUN_CRIT - RUN_SLOW), 0, 1);
-
 // The knock: a fresh raindrop joining a heavy drop can set it off.
 function knock(d, hit) {
-  const runM = sim.runMass;
+  const runM = tune.runMass;
   if (hit && !d.running && d.m > 0.7 * runM &&
-      Math.random() < 0.3 + 0.5 * clamp((d.m / runM - 0.7) / 0.6, 0, 1) && startRun(d))
+      Math.random() < tune.knock * (0.3 + 0.5 * clamp((d.m / runM - 0.7) / 0.6, 0, 1)) && startRun(d))
     sim.kicks++;
 }
 
@@ -740,14 +907,19 @@ function gridOf(items) {
 
 function simStep(dt) {
   const t0 = performance.now();
-  const runM = sim.runMass;
+  const runM = tune.runMass;
+  sim.time += dt;
 
-  // Rain falls at its rate per 800 × 800 units of screen.
-  sim.rainDue += dt * sim.rain * sim.area / (UNIT_H * UNIT_H);
+  // Rain falls at its rate per 800 × 800 units of screen, harder and softer as gusts
+  // pass; how many drops may run follows it, a little later.
+  sim.rainNow = tune.rain * (1 + tune.gusts * gustAt(sim.time));
+  sim.runnersNow = Math.min(RUNNERS_MOST, Math.round(tune.runners * (1 + tune.gusts * gustAt(sim.time - GUST_LAG))));
+  sim.rainDue += dt * sim.rainNow * sim.area / (UNIT_H * UNIT_H);
   for (; sim.rainDue >= 1; sim.rainDue--) spatter();
 
   for (const d of sim.drops) {
     if (d.dead) continue;
+    d.py = d.y;   // where it was: merge() looks for a runner along its whole step
     d.age += dt;
     d.squashAge += dt;
     if (d.dry) {   // drying up: it shrinks away in about a second
@@ -756,52 +928,68 @@ function simStep(dt) {
       continue;
     }
     if (!d.running) {
-      // A heavy drop creeps down a little before it lets go...
-      d.y += dt * CREEP * clamp((d.m / runM - 0.6) / 0.4, 0, 1);
+      // A heavy drop slips a little now and then before it lets go, the heavier the
+      // more often...
+      if (d.slip) slip(d, dt);
+      else if (Math.random() < dt * tune.slips / 60 * clamp((d.m / runM - 0.6) / 0.4, 0, 1)) startSlip(d);
       // ...and past the size, it has an ever higher chance of letting go.
       if (d.m > runM && Math.random() < dt * 0.45 * (d.m / runM - 1) ** 1.3) startRun(d);
     }
     if (d.running) {
-      // Straight down, faster the heavier it is, up to its critical speed. Small ones
+      // Down, faster the heavier it is, steeply toward its critical speed. Small ones
       // now and then catch on the glass for a moment; from RUN_SLOW they catch less, and
-      // from RUN_CRIT never. Only another drop it meets moves it sideways (see merge()).
+      // from tune.crit never. Only another drop it meets turns it: a veer toward that
+      // drop (merge()), fading within a third of a second, then straight down again.
       const s = slowing(d.m);
       if (d.stall > 0) {
         d.stall -= dt;
         d.vy *= 0.5;
       } else {
-        const top = 16 + 34 * clamp((d.m - 0.5 * runM) / (RUN_CRIT * runM - 0.5 * runM), 0, 1);
+        const e = clamp((d.m - 0.5 * runM) / (tune.crit * runM - 0.5 * runM), 0, 1);
+        const top = slowSpeed() + (critSpeed() - slowSpeed()) * e * e;
         d.vy += (top - d.vy) * Math.min(1, dt * 3);
         if (Math.random() < dt * 0.4 * s) d.stall = 0.15 + Math.random() * 0.6;
       }
       const dy = d.vy * dt;
       d.y += dy;
+      if (d.vx) {
+        d.x += d.vx * dt;
+        d.vx *= Math.exp(-dt / VEER_TIME);
+        if (Math.abs(d.vx) < 0.05) d.vx = 0;
+      }
       // It leaves small beads behind it, more when it's fast; at critical speed none,
       // as it sweeps its path clear...
-      const fast = clamp(d.vy / 40, 0, 1);
-      d.sinceBead += dy * s;
-      if (d.sinceBead > (5 + Math.random() * 8) / (0.6 + 0.8 * fast)) {
+      d.sinceBead += dy * s * tune.beads;
+      if (d.sinceBead > (5 + Math.random() * 8) / (0.6 + 0.8 * fastOf(d.vy))) {
         d.sinceBead = 0;
         const b = Math.min(d.m * 0.04, 1.4) + 0.15 * Math.random();
         d.m -= b;
         const r = radiusOf(d.m);
-        addDrop(d.x + (Math.random() - 0.5) * r * 0.8, d.y - r * 1.1, b);
+        addDrop(d.x + (Math.random() - 0.5) * r * 0.8, d.y - r * longOf(d.m) * 1.1, b);
       }
-      // ...and a trail clear of fog, narrower than itself (w is half its width). Every
-      // piece runs straight down; where a merge moved the drop sideways, the next piece
-      // starts at its new place, leaving a small kink. (An actor scales along its
-      // parent's axes after turning, so in Shell only upright pieces stretch cleanly.)
-      if (Math.abs(d.y - d.ty) > TRAIL_STEP || Math.abs(d.x - d.tx) > 0.5) {
-        sim.trails.push({ x0: d.tx, y0: d.ty, x1: d.tx, y1: d.y, w: radiusOf(d.m) * (1 - 0.2 * s), life: 1 });
-        d.tx = d.x;
-        d.ty = d.y;
+      // ...and its trail: a new piece every VEER_STEP it veers, joined to the last.
+      if (!d.trail) openTrail(d);
+      const tr = d.trail;
+      let head = headOf(tr);
+      if (Math.abs(d.x - head.x) > VEER_STEP) {
+        head.y1 = d.y;
+        head.t1 = sim.time;
+        tr.pieces.push((head = { x: d.x, y0: d.y, y1: d.y, t0: sim.time, t1: sim.time }));
       }
+      head.y1 = d.y;
+      head.t1 = sim.time;
+      tr.w = Math.max(tr.w, radiusOf(d.m) * tune.trailWidth * (1 + 0.25 * (1 - s)));
       if (d.m < 0.45 * runM) {   // too small to go on: it clings again
         d.running = false;
         d.vy = 0;
+        d.vx = 0;
         d.age = Math.min(d.age, 0.2);
+        closeTrail(d);
       }
-      if (d.y - radiusOf(d.m) > sim.height) d.dead = true;
+      if (d.y - radiusOf(d.m) * longOf(d.m) > sim.height) {
+        d.dead = true;
+        closeTrail(d);
+      }
     }
   }
 
@@ -821,62 +1009,104 @@ function simStep(dt) {
     else mon.here.push(d);
   }
   for (const mon of sim.monitors) {
-    let over = mon.here.length + mon.running - DROPS_A_MONITOR;
+    let over = mon.here.length + mon.running - tune.drops;
     for (const small of [true, false]) {
       for (const d of mon.here) {
         if (over <= 0) break;
         if (d.dry || (small && d.m > runM * 0.25)) continue;
         d.dry = true;
+        leaveSpot(d);
         over--;
       }
     }
     mon.here = mon.here.filter((d) => !d.dry);
   }
 
-  // Trails fog over again; the oldest go first past the cap.
-  for (const tr of sim.trails) tr.life -= dt / FOG_RETURN;
-  sim.trails = sim.trails.filter((tr) => tr.life > 0);
-  for (const mon of sim.monitors) {
-    const here = sim.trails.filter((tr) => within(mon, tr.x1, tr.y1));
-    for (let i = 0; i < here.length - TRAILS_A_MONITOR; i++) here[i].life = 0;
+  // Trails fog over again: a trail goes once the fog has taken it all, and its pieces
+  // as the fog takes each. Slides and spots the same, by their own time.
+  for (const d of sim.drops) if (d.dead) closeTrail(d);
+  const faded = (it) => it.fading !== null && sim.time - it.fading >= TRAIL_FADE;
+  const shift = (tr, back) => {
+    while (tr.pieces.length > 1 && sim.time - back >= tr.pieces[0].t1) tr.pieces.shift();
+  };
+  sim.trails = sim.trails.filter((tr) => tr.open || (sim.time - headOf(tr).t1 < tune.fogReturn && !faded(tr)));
+  for (const tr of sim.trails) shift(tr, tune.fogReturn);
+  for (const sl of sim.slides) {
+    sl.gone = sim.time - headOf(sl).t1 >= tune.smudgeFog || faded(sl);
+    shift(sl, tune.smudgeFog);
   }
-  sim.trails = sim.trails.filter((tr) => tr.life > 0);
+  sim.slides = sim.slides.filter((sl) => !sl.gone);
+  sim.spots = sim.spots.filter((sp) => sim.time - sp.t < tune.smudgeFog && !faded(sp));
+
+  // Past TRAILS_KEPT pieces and smudges on a monitor, the oldest fade out over TRAIL_FADE
+  // seconds instead of vanishing: spots first, then slides, then finished trails. A trail
+  // belongs to the monitor its head is on, or, once its runner has left the glass, the
+  // one its top is on.
+  const monitorOfTrail = (tr) => monitorOf(headOf(tr).x, headOf(tr).y1) ?? monitorOf(tr.pieces[0].x, tr.pieces[0].y0);
+  const kinds = [[sim.spots, (sp) => monitorOf(sp.x, sp.y)], [sim.slides, monitorOfTrail], [sim.trails, monitorOfTrail]];
+  const weight = (it, list) => (list === sim.trails ? it.pieces.length : 1);
+  for (const mon of sim.monitors) mon.pieces = 0;
+  for (const [list, where] of kinds) for (const it of list) {
+    it.mon = where(it);
+    if (it.mon && it.fading === null) it.mon.pieces += weight(it, list);
+  }
+  for (const mon of sim.monitors) {
+    for (const [list] of kinds) for (const it of list) {   // each oldest first
+      if (mon.pieces <= TRAILS_KEPT) break;
+      if (it.mon !== mon || it.fading !== null || (list === sim.trails && it.open)) continue;
+      it.fading = sim.time;
+      mon.pieces -= weight(it, list);
+    }
+  }
   sim.drops = sim.drops.filter((d) => !d.dead);
   sim.stepMs = sim.stepMs * 0.95 + (performance.now() - t0) * 0.05;
 }
 
 // Drops that touch merge. A running drop takes in what it meets and runs on: a small
-// one slows by its share of the water, is moved a little toward it and stretches; from
-// RUN_SLOW times the running size that fades, and from RUN_CRIT it keeps its speed and
-// course and takes in everything across a wider band. Between clinging ones the bigger
-// takes the smaller, stretches toward it, then rounds up again. Rain landing on a drop
-// near its size can knock it loose. grid: the drops by cell, from this step (moved drops
-// are still found, as the search covers the cells around).
+// one slows by its share of the water and stretches; from RUN_SLOW times the running
+// size that fades, and from tune.crit it keeps its speed and takes in everything across
+// a wider band. Either way it veers toward the water it took in, by tune.veer, the more
+// the bigger that water's share, a critical one a quarter as much. Between clinging
+// ones the bigger takes the smaller, stretches toward it, then rounds up again. Rain
+// landing on a drop near its size can knock it loose. Drops are ellipses past the
+// widest (longOf()), and a runner is looked for along its whole step, so a fast one
+// can't pass a drop by. grid: the drops by cell, from this step (moved drops are still
+// found, as the search covers the cells around, as far as the widest drops reach).
 function merge(grid) {
   const now = performance.now();
+  const reach = Math.max(1, Math.ceil((2.1 * radiusOf(Infinity) * LONGEST + critSpeed() * STEP) / GRID));
   for (const d of sim.drops) {
     if (d.dead) continue;
     const ci = Math.floor(d.x / GRID), cj = Math.floor(d.y / GRID);
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) {
       const list = grid.get(cellKey(ci + i, cj + j));
       if (!list) continue;
       for (const o of list) {
         if (o === d || o.dead || d.dead) continue;
         const ra = radiusOf(d.m), rb = radiusOf(o.m);
-        const dist = Math.hypot(d.x - o.x, d.y - o.y);
+        const ya = d.running ? clamp(o.y, d.py, d.y) : d.y;
+        const yb = o.running ? clamp(ya, o.py, o.y) : o.y;
+        const dx = d.x - o.x, dy = ya - yb;
         const runner = d.running ? d : o.running ? o : null;
         const sweep = runner ? 0.25 * (1 - slowing(runner.m)) : 0;   // a wider band at speed
-        if (dist > (0.8 + sweep) * (ra + rb)) continue;
+        if (Math.hypot(dx / (ra + rb), dy / (ra * longOf(d.m) + rb * longOf(o.m))) > 0.8 + sweep) continue;
+        const dist = Math.hypot(dx, dy);
         const [keep, gone] = d.running !== o.running ? (d.running ? [d, o] : [o, d]) : (d.m >= o.m ? [d, o] : [o, d]);
         const m = keep.m + gone.m;
         const hit = Math.min(keep.age, gone.age) < 0.12 && Math.max(keep.age, gone.age) > 0.5;
+        // The one taken in leaves a clear spot, unless a runner's trail clears it anyway.
+        if (!gone.dry && (!keep.running || Math.abs(gone.x - keep.x) > radiusOf(keep.m) * tune.trailWidth)) leaveSpot(gone);
         let pulse = 1;
         if (keep.running) {
           const s = slowing(m);   // by its size after the merge: a merge can make it critical
-          keep.x = (keep.x * keep.m + gone.x * gone.m * 0.5 * s) / (keep.m + gone.m * 0.5 * s);
+          const most = tune.veer * 1.5 * radiusOf(m);
+          const side = clamp(tune.veer * 2 * (gone.x - keep.x) * Math.min(1, 3 * gone.m / m) * (0.25 + 0.75 * s),
+            -most, most);
+          keep.vx += side / VEER_TIME;   // it travels `side` in all as the veer fades
           keep.vy *= 1 - s * (gone.m / m);
           pulse = 0.5 * s;
         } else {
+          if (dist * gone.m / m > SPOT_SHIFT * radiusOf(keep.m)) leaveSpot(keep);   // pulled aside
           keep.x = (keep.x * keep.m + gone.x * gone.m) / m;
           keep.y = (keep.y * keep.m + gone.y * gone.m) / m;
         }
@@ -885,6 +1115,7 @@ function merge(grid) {
         keep.squashAge = 0;
         keep.m = m;
         keep.dry = false;
+        if (gone.running) closeTrail(gone);
         gone.dead = true;
         sim.merges.push(now);
         knock(keep, hit);
@@ -896,13 +1127,28 @@ function merge(grid) {
 
 /* =====================================================================================
  * The drop shapes: what each drop's actor would show. Eight irregular clinging drops,
- * a running drop, and a soft trail piece, each a 128-pixel cell. Their alpha is the
+ * a running drop, and trail pieces, each a 128-pixel cell. A drop's alpha is the
  * water's depth: a dome from ED_DEPTH at the edge to 1 in the middle, and outside the
- * edge a short skirt that lets close drops reach for each other.
+ * edge a short skirt that lets close drops reach for each other. Trail pieces come in
+ * TAPERS ratios of top width to bottom width (from tune.trailTaper to 1), each with
+ * its ends soft or hard: soft at a trail's top and bottom, hard where a piece joins
+ * the next. A piece takes the ratio nearest its share of its trail's narrowing. Then
+ * the spots drops leave: each clinging shape again, clear inside and soft at its edge,
+ * already turned (TURNS ways), as the extension draws smudges upright. The cells are laid
+ * out ATLAS_COLS to a row.
  * ===================================================================================== */
 const CELL = 128;
 const DEPTH = 0.42;               // ED_DEPTH in the shader
-const CELLS = SHAPES + 2;         // the running drop's cell, then the trail's
+const TRAIL_CELL = SHAPES + 1;    // the first trail cell, after the running drop's
+const SPOT_CELL = TRAIL_CELL + 4 * TAPERS;   // the first spot cell
+const CELLS = SPOT_CELL + SHAPES * TURNS;
+const ATLAS_COLS = 16;
+const ATLAS_ROWS = Math.ceil(CELLS / ATLAS_COLS);
+// The cell for a trail piece: soft or hard top and bottom, and taper 0 (tune.trailTaper)
+// to TAPERS-1 (1).
+const trailCell = (softTop, softBottom, taper) =>
+  TRAIL_CELL + ((softTop ? 0 : 1) + (softBottom ? 0 : 2)) * TAPERS + taper;
+const spotCell = (shape, turn) => SPOT_CELL + shape * TURNS + turn;
 const EDGE = 0.5;                 // a clinging drop's edge, in half-cells: the sprite is
                                   // drawn at twice the drop's radius each way
 
@@ -913,11 +1159,14 @@ function smin(a, b, k) {
 
 function makeAtlas() {
   const c = document.createElement('canvas');
-  c.width = CELL * CELLS;
-  c.height = CELL;
+  c.width = CELL * ATLAS_COLS;
+  c.height = CELL * ATLAS_ROWS;
   const g = c.getContext('2d');
   const img = g.createImageData(c.width, c.height);
   const rand = rng(Math.floor(seed * 1e9));
+  const shapes = [];   // each clinging shape's lobes, for its spots
+  const smooth = (u) => u * u * (3 - 2 * u);
+  const soft = Math.max(tune.trailSoft, 0.01);
   for (let i = 0; i < CELLS; i++) {
     // Lobes as circles (x, y, r) in half-cells, y down; blended into one smooth shape.
     let lobes;
@@ -931,6 +1180,11 @@ function makeAtlas() {
         const off = EDGE * (0.3 + rand() * 0.35);
         lobes.push({ x: Math.cos(a) * off, y: Math.sin(a) * off, r });
       }
+      shapes.push(lobes);
+    } else if (i >= SPOT_CELL) {
+      const a = (i - SPOT_CELL) % TURNS / TURNS * Math.PI * 2, c0 = Math.cos(a), s0 = Math.sin(a);
+      lobes = shapes[Math.floor((i - SPOT_CELL) / TURNS)]
+        .map((l) => ({ x: c0 * l.x - s0 * l.y, y: s0 * l.x + c0 * l.y, r: l.r }));
     } else if (i === SHAPES) {   // running: a round head low down, a short tail above
       lobes = [{ x: 0, y: 0.12, r: EDGE * 0.95 }, { x: 0, y: -0.14, r: EDGE * 0.6 }, { x: 0, y: -0.36, r: EDGE * 0.3 }];
     }
@@ -940,22 +1194,29 @@ function makeAtlas() {
       if (lobes) {
         let sd = Infinity;
         for (const l of lobes) sd = smin(sd === Infinity ? 9 : sd, Math.hypot(x - l.x, y - l.y) - l.r, 0.12);
-        if (sd < 0) {
+        if (i >= SPOT_CELL) {
+          a = smooth(clamp((0.04 - sd) / (0.04 + 0.4 * EDGE * soft), 0, 1));
+        } else if (sd < 0) {
           const u = clamp(-sd / (EDGE * 0.85), 0, 1);
           a = DEPTH + (1 - DEPTH) * (1 - (1 - u) ** 2);
         } else {
           a = DEPTH * (1 - clamp(sd / 0.3, 0, 1)) ** 2.2;
         }
       } else {
-        // The trail piece: clear all through its middle, soft at its sides, with short
-        // soft ends that lie under the next piece's clear middle, so pieces join without
-        // a seam and overlaps never show.
-        // Upright: along is up and down, across is side to side.
-        const across = 1 - clamp((Math.abs(x) - 0.2) / 0.8, 0, 1);
-        const along = 1 - clamp((Math.abs(y) - 0.75) / 0.25, 0, 1);
-        a = (across * across * (3 - 2 * across)) * (along * along * (3 - 2 * along));
+        // A trail piece, one for each straight stretch of a runner's path, upright:
+        // clear all through its middle and soft at its sides (tune.trailSoft), its top
+        // `ratio` as wide as its bottom. Its ends are soft at a trail's top and bottom
+        // (longer at the top), hard where it joins the next piece.
+        const t = i - TRAIL_CELL, ends = Math.floor(t / TAPERS);
+        const softTop = !(ends & 1), softBottom = !(ends & 2);
+        const ratio = tune.trailTaper + (1 - tune.trailTaper) * (t % TAPERS) / (TAPERS - 1);
+        const hw = ratio + (1 - ratio) * (y + 1) / 2;
+        const across = 1 - clamp((Math.abs(x) / hw - (1 - soft)) / soft, 0, 1);
+        const along = (softTop ? clamp((y + 1) / 0.3, 0, 1) : 1) * (softBottom ? clamp((1 - y) / 0.08, 0, 1) : 1);
+        a = smooth(across) * smooth(along);
       }
-      const o = (py * c.width + i * CELL + px) * 4;
+      const col = i % ATLAS_COLS, row = Math.floor(i / ATLAS_COLS);
+      const o = ((row * CELL + py) * c.width + col * CELL + px) * 4;
       img.data[o] = img.data[o + 1] = img.data[o + 2] = 255;
       img.data[o + 3] = Math.round(clamp(a, 0, 1) * 255);
     }
@@ -964,10 +1225,80 @@ function makeAtlas() {
   return c;
 }
 
+/* ---------- tuning (the panel's Tuning section) ---------- */
+// [key, label, lowest, highest, step, default], in the panel's groups. The defaults are
+// the owner's third tuning (2026-12-21). The shader's entries become constants once the
+// look is settled.
+const TUNING = [
+  ['Rain', [
+    ['rain', 'Rain, spatters a second', 0, 30, 0.5, 20],
+    ['gusts', 'Gusts (rain and runners drift)', 0, 1, 0.05, 0.5],
+    ['drops', 'Drops a monitor, at most', 50, 375, 5, 375],
+    ['size', 'Drop size', 0.4, 1.6, 0.05, 0.5],
+    ['widest', 'Widest drop (× a new runner)', 1, 2, 0.05, 1.4],
+    ['spread', 'Spread on landing', 0, 1.5, 0.05, 1],
+  ]],
+  ['Heavy drops and smudges', [
+    ['slips', 'Slips a minute, a heavy drop', 0, 20, 0.5, 6],
+    ['slipLen', 'Slip length (× its width)', 0.2, 3, 0.1, 0.5],
+    ['smudge', 'Smudge strength', 0, 1, 0.05, 0.5],
+    ['smudgeFog', 'Smudges fog over in, seconds', 3, 60, 1, 11],
+  ]],
+  ['Running', [
+    ['runMass', 'Water to run', 20, 90, 1, 40],
+    ['runners', 'Running at once, a monitor', 1, 20, 1, 3],
+    ['knock', 'Knocked loose by rain', 0, 1, 0.05, 0.65],
+    ['crit', 'Critical size (× water to run)', 1.6, 5, 0.1, 2.6],
+    ['slowCross', 'Slowest, seconds down a screen', 20, 80, 1, 50],
+    ['critCross', 'Critical, seconds down a screen', 2, 20, 0.5, 3.5],
+    ['veer', 'Veer on meeting a drop', 0, 1, 0.05, 0.9],
+    ['beads', 'Beads left behind', 0, 2, 0.05, 1.45],
+  ]],
+  ['Trails', [
+    ['trailWidth', 'Width (of the drop)', 0.3, 1.2, 0.05, 0.85],
+    ['fogReturn', 'Fog returns in, seconds', 6, 120, 1, 30],
+    ['trailSoft', 'Edge softness', 0.05, 1, 0.05, 0.75],
+    ['trailTaper', 'Older end, as wide as', 0.2, 1, 0.05, 0.3],
+  ]],
+  ['Fog (shader)', [
+    ['fog', 'Density', 0, 1, 0.01, 0.56],
+    ['fogUneven', 'Unevenness', 0, 1, 0.05, 0.9],
+    ['fogLow', 'More low on the glass', 0, 1, 0.05, 0.9],
+    ['fogGrain', 'Grain', 0, 0.1, 0.005, 0.03],
+    ['fogDrops', 'Over the drops', 0, 1, 0.05, 0],
+  ]],
+  ['Drops (shader)', [
+    ['lens', 'Lens width', 0.05, 1, 0.01, 0.65],
+    ['lensLight', 'Lens brightness', 0.7, 1.6, 0.01, 1.08],
+    ['rim', 'Rim darkness', 0, 1, 0.05, 0.35],
+    ['edge', 'Edge softness', 0.005, 0.1, 0.005, 0.08],
+  ]],
+  ['Fine droplets (shader)', [
+    ['mist', 'How many', 0, 1, 0.05, 0.25],
+    ['mistSize', 'Largest radius, px', 0.5, 4, 0.1, 1.5],
+  ]],
+  ['Garden (shader)', [
+    ['blur', 'Out of focus', 0.4, 1.6, 0.05, 1.1],
+    ['glints', 'Light on wet leaves', 0, 2, 0.05, 0.9],
+    ['level', 'Brightness', 0.4, 1, 0.01, 0.62],
+  ]],
+];
+// The shader's tuning: uniform, then key.
+const SHADER_TUNING = [['u_blur', 'blur'], ['u_glints', 'glints'], ['u_fog_uneven', 'fogUneven'],
+  ['u_fog_low', 'fogLow'], ['u_fog_grain', 'fogGrain'], ['u_fog_drops', 'fogDrops'], ['u_lens', 'lens'],
+  ['u_lens_light', 'lensLight'], ['u_rim', 'rim'], ['u_edge', 'edge'], ['u_mist', 'mist'], ['u_mist_size', 'mistSize']];
+const TUNE_DEFAULTS = Object.fromEntries(TUNING.flatMap(([, rows]) => rows.map((r) => [r[0], r[5]])));
+const TUNE_KEY = 'rain-study-tune';
+const tune = { ...TUNE_DEFAULTS };
+try {   // kept from an earlier visit, if the browser allows
+  const kept = JSON.parse(localStorage.getItem(TUNE_KEY) || '{}');
+  for (const k of Object.keys(TUNE_DEFAULTS)) if (typeof kept[k] === 'number') tune[k] = kept[k];
+} catch (e) { /* nothing kept */ }
+
 /* ---------- state ---------- */
 const state = {
-  layout: 'one', zoom: 'fit', tod: 'now', hour: 12, clock: 'font', inkDay: 'light', shade: 'shade', fog: 0.65,
-  level: 0.75, reduced: false, fps: 30, speed: 1, guides: false, show: 0,
+  layout: 'one', zoom: 'fit', tod: 'now', hour: 12, clock: 'font', inkDay: 'light', shade: 'shade',
+  reduced: false, fps: 30, speed: 1, guides: false, show: 0,
 };
 let simTime = 0;           // seconds of motion, scaled by preview speed (and reduced motion)
 let simDue = 0;            // seconds of simulation not yet stepped
@@ -1013,6 +1344,8 @@ function compile(type, src) {
 }
 const UNIFORMS = ['u_size', 'u_origin', 'u_canvas', 'u_px', 'u_unit', 'u_time', 'u_seed', 'u_sky', 'u_sky_hi',
   'u_leaf', 'u_leaf_hi', 'u_lawn', 'u_glint', 'u_fog_col', 'u_moon', 'u_fog', 'u_grain_seed', 'u_level', 'u_debug',
+  'u_blur', 'u_glints', 'u_fog_uneven', 'u_fog_low', 'u_fog_grain', 'u_fog_drops', 'u_lens', 'u_lens_light', 'u_rim',
+  'u_edge', 'u_mist', 'u_mist_size',
   'cogl_sampler0', 'cogl_sampler1', 'u_mask', 'u_page', 'u_mask_rect', 'u_fb', 'u_atlas'];
 function link(vs, fs) {
   const p = gl.createProgram();
@@ -1083,7 +1416,12 @@ function dropTarget(t) {
 }
 
 const atlasTex = texture(gl.LINEAR);
-gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, makeAtlas());
+function uploadAtlas() {
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, makeAtlas());
+}
+uploadAtlas();
 const maskTex = texture(gl.LINEAR);
 
 /* ---------- the Clock, drawn on a 2D canvas ---------- */
@@ -1338,7 +1676,7 @@ const onScreen = (x, y, dpr) => view.screens.some((s) => x / dpr >= s.r.x && x /
 /* ---------- drawing ---------- */
 const sortNum = (a) => a.sort((x, y) => x - y);
 let costMs = 0;
-let counts = { drops: 0, trails: 0 };
+let counts = { drops: 0, trails: 0, smudges: 0 };
 
 function setLight(P, light, t) {
   const U = P.U;
@@ -1363,8 +1701,12 @@ function useQuad(P) {
 // One sprite: a cell of the atlas, centred at x, y (pixels of the water layer), half
 // sizes hx and hy, turned by the 2 × 2 matrix [a, b; c, d], in colour col.
 function pushSprite(out, cellIndex, x, y, M, col) {
-  const u0 = cellIndex / CELLS, u1 = (cellIndex + 1) / CELLS;
-  const corners = [[-1, -1, u0, 0], [1, -1, u1, 0], [1, 1, u1, 1], [-1, -1, u0, 0], [1, 1, u1, 1], [-1, 1, u0, 1]];
+  // Its cell in the atlas, half a texel in from each side so no neighbour bleeds in.
+  const cx0 = cellIndex % ATLAS_COLS, cy0 = Math.floor(cellIndex / ATLAS_COLS);
+  const hu = 0.5 / (CELL * ATLAS_COLS), hv = 0.5 / (CELL * ATLAS_ROWS);
+  const u0 = cx0 / ATLAS_COLS + hu, u1 = (cx0 + 1) / ATLAS_COLS - hu;
+  const v0 = cy0 / ATLAS_ROWS + hv, v1 = (cy0 + 1) / ATLAS_ROWS - hv;
+  const corners = [[-1, -1, u0, v0], [1, -1, u1, v0], [1, 1, u1, v1], [-1, -1, u0, v0], [1, 1, u1, v1], [-1, 1, u0, v1]];
   for (const [cx, cy, u, v] of corners)
     out.push(x + M[0] * cx + M[1] * cy, y + M[2] * cx + M[3] * cy, u, v, col[0], col[1], col[2], col[3]);
 }
@@ -1382,7 +1724,8 @@ function spriteMatrix(sx, sy, turn, squash, axis) {
   return M;
 }
 
-// The water layer for one monitor: trail pieces in blue, then the drops in white.
+// The water layer for one monitor: smudges and trail pieces in blue, then the drops in
+// white.
 function drawWater(s, S) {
   const k = view.scale;
   const toPx = (u) => u / sim.k;   // units to logical pixels
@@ -1391,33 +1734,66 @@ function drawWater(s, S) {
   const unit = S / sim.k;          // device pixels a unit
   const inside = (x, y, r) => x + r > 0 && x - r < s.w && y + r > 0 && y - r < s.h;
   const v = [];
-  let trails = 0, drops = 0;
+  let trails = 0, smudges = 0, drops = 0;
+  // Smudges, tune.smudge as clear as a trail. A slide is one sprite, narrowing toward its
+  // older end as a trail does; a spot is its drop's shape, shrinking as the fog closes in.
+  const faint = [0, 0, tune.smudge, tune.smudge];
+  for (const sl of sim.slides) {
+    const now = trailNow(sl, tune.smudgeFog), P = now.pieces;
+    if (!P.length || now.width <= 0) continue;
+    const x = ox + toPx(headOf(sl).x) * S, top = oy + toPx(P[0].top) * S, bottom = oy + toPx(P[P.length - 1].bottom) * S;
+    const half = (bottom - top) / 2, w = sl.w * unit * now.width;
+    if (half < 0.25 || w < 0.3 || !inside(x, (top + bottom) / 2, half + w)) continue;
+    pushSprite(v, trailCell(true, true, 0), x, (top + bottom) / 2, spriteMatrix(w, half, 0, 0, 0), faint);
+    smudges++;
+  }
+  for (const sp of sim.spots) {
+    const x = ox + toPx(sp.x) * S, y = oy + toPx(sp.y) * S, half = sp.r * spotNow(sp) * unit / EDGE;
+    if (half < 0.3 || !inside(x, y, half)) continue;
+    pushSprite(v, sp.cell, x, y, spriteMatrix(half, half, 0, 0, 0), faint);
+    smudges++;
+  }
   for (const tr of sim.trails) {
-    const x0 = ox + toPx(tr.x0) * S, y0 = oy + toPx(tr.y0) * S, x1 = ox + toPx(tr.x1) * S, y1 = oy + toPx(tr.y1) * S;
-    const len = Math.hypot(x1 - x0, y1 - y0), w = tr.w * unit;
-    if (!inside((x0 + x1) / 2, (y0 + y1) / 2, len + w)) continue;
-    // The fog closes in from the trail's sides: it narrows as it goes, rather than
-    // fading, so where pieces overlap the glass is no clearer.
-    const narrow = Math.sqrt(tr.life);
-    pushSprite(v, SHAPES + 1, (x0 + x1) / 2, (y0 + y1) / 2,
-      spriteMatrix(w * narrow, len / 2 + w * 0.6, 0, 0, 0), [0, 0, 1, 1]);
-    trails++;
+    // One piece a straight stretch, joined end to end. The trail narrows once along all
+    // its length, from tune.trailTaper of its width at the top to all of it at the
+    // bottom: each piece is drawn as wide as the trail is at its bottom, with the image
+    // whose taper is nearest the trail's over that piece. The fog takes the trail back
+    // from its top and narrows all of it from its sides (trailNow()).
+    const now = trailNow(tr);
+    const P = now.pieces;
+    if (!P.length || now.width <= 0) continue;
+    const T = P[0].top, H = P[P.length - 1].bottom, taper = tune.trailTaper;
+    const wide = (yy) => taper + (1 - taper) * clamp((yy - T) / Math.max(H - T, 1e-3), 0, 1);
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i];
+      const wb = wide(p.bottom), ratio = wide(p.top) / wb;
+      const step = taper < 1 ? Math.round((ratio - taper) / (1 - taper) * (TAPERS - 1)) : TAPERS - 1;
+      const cell = trailCell(i === 0, i === P.length - 1, clamp(step, 0, TAPERS - 1));
+      // A joined piece reaches half a unit into the next, so no seam shows between them.
+      const yb = p.bottom + (i < P.length - 1 ? 0.5 : 0);
+      const x = ox + toPx(p.x) * S, top = oy + toPx(p.top) * S, bottom = oy + toPx(yb) * S;
+      const half = (bottom - top) / 2, w = tr.w * unit * now.width * wb;
+      if (half < 0.25 || w < 0.3 || !inside(x, (top + bottom) / 2, half + w)) continue;
+      pushSprite(v, cell, x, (top + bottom) / 2, spriteMatrix(w, half, 0, 0, 0), [0, 0, 1, 1]);
+      trails++;
+    }
   }
   for (const d of sim.drops) {
-    const spread = 1 + 0.45 * Math.exp(-d.age / SPREAD);   // landing: spread, then pulled back
+    const spread = 1 + tune.spread * Math.exp(-d.age / 0.06);   // landing: spread, then pulled back
     const r = radiusOf(d.m) * spread * unit;
+    const long = longOf(d.m);   // past the widest, longer instead
     const x = ox + toPx(d.x) * S, y = oy + toPx(d.y) * S;
     const half = r / EDGE;
-    if (!inside(x, y, half * 1.6)) continue;
+    if (!inside(x, y, half * long * 1.6)) continue;
     const squash = d.squash * Math.exp(-d.squashAge / SETTLE);
     let M;
     if (d.running) {
-      const fast = clamp(d.vy / 40, 0, 1);
-      const sy = 1.0 + 0.4 * fast;   // long when fast, round when it catches
-      M = spriteMatrix(half / Math.sqrt(sy), half * sy, 0, squash, d.axis);
+      const sy = 1.0 + 0.4 * fastOf(d.vy);   // long when fast, round when it catches
+      M = spriteMatrix(half / Math.sqrt(sy), half * sy * long, 0, squash, d.axis);
       pushSprite(v, SHAPES, x, y, M, [1, 1, 1, 1]);
     } else {
-      const sag = 1 + 0.12 * clamp(d.m / sim.runMass, 0, 1);   // heavy drops hang a little
+      // Heavy drops hang a little, and past the widest, longer.
+      const sag = (1 + 0.12 * clamp(d.m / tune.runMass, 0, 1)) * long;
       M = spriteMatrix(half * d.stretch, half / d.stretch, d.turn, squash, d.axis);
       M = [M[0], M[1], M[2] * sag, M[3] * sag];
       pushSprite(v, d.shape, x, y, M, [1, 1, 1, 1]);
@@ -1451,7 +1827,7 @@ function drawWater(s, S) {
     gl.disableVertexAttribArray(P.aCol);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  return { drops, trails };
+  return { drops, trails, smudges };
 }
 
 // Draws one frame. With measure, also samples the contrast under the text and returns
@@ -1465,7 +1841,7 @@ function draw(measure = false, hours = hoursNow()) {
   const light = lightAt(hours);
   // The ink matches the garden's green. Dark by day, if chosen: when the sky behind the
   // glass is bright (above a third of full luminance at this brightness).
-  const darkInk = state.inkDay === 'dark' && lum(light.sky.map((v) => v * state.level)) > 0.3;
+  const darkInk = state.inkDay === 'dark' && lum(light.sky.map((v) => v * tune.level)) > 0.3;
   const inkRgb = darkInk ? hsl(hueOf(light.leafHi), 45, 14) : hsl(hueOf(light.leafHi), 35, 90);
 
   // The face: where it is, in device pixels.
@@ -1477,12 +1853,15 @@ function draw(measure = false, hours = hoursNow()) {
   faceDev.h = clamp(Math.ceil(box.h * S + 8), 1, H - faceDev.y);
 
   // Each monitor's water layer.
-  counts = { drops: 0, trails: 0 };
+  counts = { drops: 0, trails: 0, smudges: 0 };
   for (const s of view.screens) {
     if (!s.visible) continue;
     const c = drawWater(s, S);
     counts.drops = Math.max(counts.drops, c.drops);
-    counts.trails = Math.max(counts.trails, c.trails);
+    if (c.trails + c.smudges > counts.trails + counts.smudges) {
+      counts.trails = c.trails;
+      counts.smudges = c.smudges;
+    }
   }
 
   // The glass, monitor by monitor, each its own part of the canvas.
@@ -1518,9 +1897,10 @@ function draw(measure = false, hours = hoursNow()) {
     useQuad(P);
     setLight(P, light, t);
     const U = P.U;
-    gl.uniform1f(U.u_fog, state.fog);
+    gl.uniform1f(U.u_fog, tune.fog);
     gl.uniform1f(U.u_grain_seed, Math.floor(t / 0.2) % 97);
-    gl.uniform1f(U.u_level, state.level);
+    gl.uniform1f(U.u_level, tune.level);
+    for (const [name, key] of SHADER_TUNING) gl.uniform1f(U[name], tune[key]);
     gl.uniform1f(U.u_debug, state.show);
     gl.uniform2f(U.u_canvas, canvasPx[0], canvasPx[1]);
     gl.uniform1f(U.u_px, S);
@@ -1632,9 +2012,10 @@ function updateReadout(m) {
     while (worstLog.length && now - worstLog[0].at > 60000) worstLog.shift();
     show('r-worst', worstLog.length ? Math.min(...worstLog.map((x) => x.v)) : undefined);
   }
-  text('r-drops', `${counts.drops} of ${DROPS_A_MONITOR}`);
-  text('r-trails', `${counts.trails} of ${TRAILS_A_MONITOR}`);
-  text('r-runs', `${sim.drops.filter((d) => d.running).length}, ${sim.merges.length}`);
+  text('r-drops', `${counts.drops} of ${tune.drops}`);
+  text('r-trails', `${counts.trails} + ${counts.smudges} of ${TRAILS_A_MONITOR}`);
+  text('r-rain', sim.rainNow.toFixed(1));
+  text('r-runs', `${sim.drops.filter((d) => d.running).length} (${sim.runnersNow} a monitor), ${sim.merges.length}`);
   text('r-sim', `${sim.stepMs.toFixed(2)} ms`);
   text('r-cost', `${costMs.toFixed(1)} ms a frame`);
 }
@@ -1733,15 +2114,62 @@ on('clockmode', (v) => {
 });
 on('shade', (v) => { state.shade = v; });
 on('inkday', (v) => { state.inkDay = v; });
-on('fog', (v) => { state.fog = Number(v); });
-on('rain', (v) => { sim.rain = Number(v); });
-on('runs', (v) => { sim.runMass = Number(v); });
-on('level', (v) => { state.level = Number(v); });
 on('motion', (v) => { state.reduced = v === 'reduced'; });
 on('fps', (v) => { state.fps = Number(v); });
 on('speed', (v) => { state.speed = Number(v); });
 on('show', (v) => { state.show = Number(v); });
 on('guides-opt', (v) => { state.guides = v === 'on'; drawGuides(); });
+// The tuning rows, made from TUNING.
+const decimals = (step) => (String(step).split('.')[1] || '').length;
+function tuneText() {
+  return JSON.stringify(tune, null, 0).replace(/,"/g, ', "');
+}
+function tuned(key) {
+  try { localStorage.setItem(TUNE_KEY, JSON.stringify(tune)); } catch (e) { /* not kept */ }
+  if (key === 'trailSoft' || key === 'trailTaper' || key === '*') uploadAtlas();
+  document.getElementById('tune-out').value = tuneText();
+}
+function buildTuning() {
+  const box = document.getElementById('tune-rows');
+  box.replaceChildren();
+  for (const [group, rows] of TUNING) {
+    const h = document.createElement('h2');
+    h.textContent = group;
+    box.append(h);
+    for (const [key, label, min, max, step] of rows) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const l = document.createElement('label');
+      l.htmlFor = `t-${key}`;
+      l.textContent = label;
+      const wrap = document.createElement('div');
+      wrap.className = 'slider';
+      const input = Object.assign(document.createElement('input'), { type: 'range', id: `t-${key}`, min, max, step });
+      input.value = tune[key];
+      const out = document.createElement('output');
+      out.setAttribute('for', input.id);
+      const show = () => { out.textContent = tune[key].toFixed(decimals(step)); };
+      input.addEventListener('input', () => { tune[key] = Number(input.value); show(); tuned(key); });
+      show();
+      wrap.append(input, out);
+      row.append(l, wrap);
+      box.append(row);
+    }
+  }
+  document.getElementById('tune-out').value = tuneText();
+}
+document.getElementById('tune-copy').addEventListener('click', () => {
+  const out = document.getElementById('tune-out');
+  out.value = tuneText();
+  out.select();
+  navigator.clipboard?.writeText(out.value).catch(() => { /* selected for copying by hand */ });
+});
+document.getElementById('tune-reset').addEventListener('click', () => {
+  Object.assign(tune, TUNE_DEFAULTS);
+  buildTuning();
+  tuned('*');
+});
+buildTuning();
 document.getElementById('measure').addEventListener('click', measureDay);
 document.getElementById('restart').addEventListener('click', restart);
 document.getElementById('dry').addEventListener('click', () => simReset());

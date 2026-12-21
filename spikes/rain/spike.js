@@ -3,9 +3,11 @@
 // Throwaway spike for plan decisions 11 and 12: the nested runner. run.sh opens a
 // nested GNOME Shell (a window on your desktop) with this script, the way the CI smoke
 // test runs, and Shell exits when it ends. What it runs and measures is in bench.js;
-// this runs the two stages ext/extension.js runs, shorter, and logs "spike: ..." lines.
-// A screenshot at the end of each stage goes to SPIKE_OUT (run.sh: build/tmp/), and the
-// drop shapes come from SPIKE_SHAPES (run.sh makes them with make-shapes.js).
+// this runs the stages ext/extension.js runs, shorter, and logs "spike: ..." lines. A
+// screenshot at the end of each stage goes to SPIKE_OUT (run.sh: build/tmp/). The drop
+// shapes and the study's code come from SPIKE_SHAPES (run.sh makes them with
+// make-shapes.js and make-study.js). SPIKE_STAGES, if set, names the stages to run,
+// separated by commas.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -14,7 +16,7 @@ import Shell from 'gi://Shell';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
 
 import {createShaderEffect} from '../../extension/lib/compat.js';
-import {Bench} from './bench.js';
+import {Bench, STAGES} from './bench.js';
 
 // js/ui/scripting.js reads METRICS after run(); the results are in the log instead.
 export const METRICS = {};
@@ -22,11 +24,8 @@ export const METRICS = {};
 const OUT = GLib.getenv('SPIKE_OUT');
 const SHAPES = GLib.getenv('SPIKE_SHAPES');
 const SETTLE = 3000;    // ms after a stage change before measuring
-const MEASURE = 12000;  // ms measured a stage
-const STAGES = [
-    {label: 'steady rain, drops run sometimes', name: 'steady', rain: 12, runMass: 40},
-    {label: 'heavy rain, drops run often', name: 'heavy', rain: 24, runMass: 28},
-];
+const MEASURE = 8000;   // ms measured a stage
+const ONLY = GLib.getenv('SPIKE_STAGES')?.split(',');
 const say = text => console.log(`spike: ${text}`);
 
 // The whole stage as a PNG in SPIKE_OUT, to see the picture as Shell draws it.
@@ -59,9 +58,10 @@ export async function run() {
     if (!SHAPES)
         throw new Error('SPIKE_SHAPES is not set; run this through run.sh');
 
-    const bench = new Bench({createShaderEffect, say, shapesDir: SHAPES});
+    const study = await import(`file://${SHAPES}/study.js`);
+    const bench = new Bench({createShaderEffect, say, study, shapesDir: SHAPES});
     bench.start();
-    for (const stage of STAGES) {
+    for (const stage of STAGES.filter(s => !ONLY || ONLY.includes(s.name))) {
         bench.setStage(stage);
         // eslint-disable-next-line no-await-in-loop
         await Scripting.sleep(SETTLE);

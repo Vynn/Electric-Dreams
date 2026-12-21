@@ -5,529 +5,159 @@
 // shared part of the two runners: spike.js (a nested Shell, run.sh) and ext/extension.js
 // (your own session, install.sh).
 //
-// It runs the third rain study (design/rain.html) as the extension would, to measure
-// it on two 4K screens:
-// - The glass shader is the study's, word for word (GARDEN_DECLARATIONS, GLASS_PART
-//   and GLASS_CODE, copied from the study): the garden worked out for every pixel, out of
-//   focus through the fog and sharper through each drop, which it draws as a lens from
-//   the water layer (cogl_sampler0, its one texture). The light is the overcast day's,
-//   fixed: the cost is the same at any hour.
-// - The drops are the study's simulation, in units where the primary monitor is 800
-//   high: rain spatters, spreads and pulls back; drops merge and round up; heavy drops
-//   creep; past a size they run straight down, moved sideways only by drops they meet,
-//   shedding beads and leaving trails that the fog closes in on from the sides; small
-//   runners slow when they merge and catch now and then, and from three times the
-//   running size a drop is at its critical speed and sweeps its path clear; a fresh
-//   raindrop can knock a heavy drop loose. At most 375
-//   drops, 20 of them running, and 200 trail pieces a monitor; on nearly full glass,
-//   rain lands on drops already there.
-// - Each drop is one actor: an St.Widget whose background image is one of the drop
-//   shapes make-shapes.js writes (background-size: contain), turned and stretched; each
-//   trail piece is one St.Widget showing its blue trail image. Trail pieces sit under
-//   the drops, so the water layer's red is the water's depth and blue over red is a
-//   trail. Actors are kept in pools and hidden when not in use, not made and destroyed,
-//   and only changed where the change would show.
+// It runs the rain study (design/rain.html) as the extension would, to measure it on two
+// 4K screens:
+// - The glass shader and the simulation are the study's own, taken from the page by
+//   make-study.js, with the owner's third tuning (TUNE). The light is the overcast
+//   day's, fixed: the cost is the same at any hour.
+// - Each drop is one actor: an St.Widget whose background image is one of the shapes
+//   make-shapes.js writes (background-size: contain), turned and stretched. Actors are
+//   kept in pools and hidden when not in use, not made and destroyed, and only changed
+//   where the change would show.
+// - Every trail piece and smudge of a monitor is drawn by one actor under the drops
+//   (Strokes), which gives Clutter one rectangle a piece, all from one image, so they're
+//   drawn together. So the water layer's red is the water's depth and blue over red is
+//   where the fog is cleared. (An actor each ran out of time at 400 pieces a monitor on
+//   two 4K screens, 2026-12-21.)
+// - A stage can fill each monitor up to a number of pieces with stand-ins: short marks at
+//   random places that narrow over FILL_LIFE seconds and start again somewhere else.
 // - The cost: frames Shell drew a second on each monitor and the longest gap between
 //   them (the stage's after-paint signal; the view's layout and refresh rate), the
-//   primary monitor's frame clock (timeline ticks a second), and the JavaScript time a
-//   step. Taking it all down leaves nothing behind, naming anything new it finds.
+//   primary monitor's frame clock (timeline ticks a second), the JavaScript time a step,
+//   and how many actors changed a step. Taking it all down leaves nothing behind, naming
+//   anything new it finds.
 // Merges here stretch a drop along its own axes, not toward the drop it took (one actor
 // can't shear); the cost is the same.
 
 import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
+import GdkPixbuf from 'gi://GdkPixbuf';
 import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
 import Graphene from 'gi://Graphene';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-/* ---------- the glass shader, as in design/rain.html ---------- */
-const GARDEN_DECLARATIONS = `
-uniform vec2 u_canvas;      // the canvas size, in pixels
-uniform float u_time;       // seconds of motion, the same on every monitor
-uniform float u_seed;       // 0 to 1, the same on every monitor
-uniform vec3 u_sky;         // the light at this time of day: the sky low and high,
-uniform vec3 u_sky_hi;      // leaves in shade and in light, the lawn, light caught on
-uniform vec3 u_leaf;        // wet leaves
-uniform vec3 u_leaf_hi;
-uniform vec3 u_lawn;
-uniform vec3 u_glint;
-uniform float u_moon;       // 1 on a moonlit night, 0 by day
-
-float ed_hash(vec2 p) {
-  return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
-}
-
-float ed_noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  float a = ed_hash(i);
-  float b = ed_hash(i + vec2(1.0, 0.0));
-  float c = ed_hash(i + vec2(0.0, 1.0));
-  float d = ed_hash(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-
-float ed_fbm(vec2 p) {
-  return (0.5 * ed_noise(p) + 0.25 * ed_noise(p * 2.03 + 17.1) +
-          0.125 * ed_noise(p * 4.07 + 31.7)) / 0.875;
-}
-
-// The garden at s, out of focus. sharp, 0 to 1, narrows the blur.
-vec3 ed_garden(vec2 s, float sharp) {
-  vec2 o = vec2(u_seed * 71.0, u_seed * 37.0);
-  float blur = mix(0.07, 0.03, sharp);
-  float t = u_time;
-  float aspect = u_canvas.x / u_canvas.y;
-
-  // Sky, lighter low down; on a moonlit night the moon glows behind the cloud.
-  vec3 col = mix(u_sky_hi, u_sky, smoothstep(0.0, 0.5, s.y));
-  vec2 m = (s - vec2(aspect * 0.68, 0.1)) / vec2(0.32, 0.2);
-  col = mix(col, u_glint, u_moon * 0.5 * exp(-dot(m, m)));
-
-  // The lawn, below a soft, uneven line.
-  float hor = 0.76 + 0.06 * (ed_fbm(vec2(s.x * 1.3, 3.0) + o) - 0.5);
-  float lawn = smoothstep(hor - blur, hor + blur, s.y);
-  float near = clamp((s.y - hor) / (1.0 - hor), 0.0, 1.0);
-  col = mix(col, u_lawn * mix(1.2, 0.7, near), lawn);
-
-  vec2 sway = vec2(0.010 * sin(t * 0.23 + s.y * 4.0), 0.005 * sin(t * 0.19 + s.x * 3.0));
-  float tone = ed_fbm((s + sway) * vec2(4.0, 3.2) + o + 5.0);
-  vec3 leaves = mix(u_leaf, u_leaf_hi, smoothstep(mix(0.25, 0.35, sharp), mix(0.8, 0.65, sharp), tone));
-
-  // Far trees, hazy with distance, crowns against the sky, a few trunks below them.
-  float farTop = 0.08 + 0.3 * ed_fbm(vec2(s.x * 2.6, 7.0) + o);
-  float far = smoothstep(farTop - blur, farTop + blur, s.y) * (1.0 - lawn);
-  col = mix(col, mix(leaves, u_sky, 0.35), far);
-  float tx = s.x / 0.23;
-  float tcell = floor(tx);
-  float th = ed_hash(vec2(tcell, 5.0) + o);
-  float trunk = (1.0 - smoothstep(0.02, 0.02 + blur * 3.0, abs(fract(tx) - 0.3 - 0.4 * th) * 0.23)) *
-                step(th, 0.55) * smoothstep(farTop + 0.12, farTop + 0.3, s.y) * (1.0 - lawn);
-  col = mix(col, u_leaf * 0.55, trunk * 0.7);
-
-  // Nearer trees and hedges, fuller and richer, with a few gaps of sky.
-  float top = 0.2 + 0.3 * ed_fbm(vec2(s.x * 1.9, 1.0) + o + sway * 2.0);
-  float trees = smoothstep(top - blur, top + blur, s.y) * (1.0 - 0.85 * lawn);
-  float gaps = smoothstep(0.62, 0.62 + 3.0 * blur, ed_fbm((s + sway) * vec2(5.0, 4.0) + o + 9.0)) *
-               (1.0 - smoothstep(top, top + 0.25, s.y));
-  col = mix(col, leaves, trees * (1.0 - gaps));
-
-  // Shrubs close to the window, darker, at the sides and low down.
-  float side = abs(s.x / aspect - 0.5) * 2.0;
-  float shrubs = ed_fbm((s + sway * 1.6) * 1.6 + o + 13.0) + 0.5 * side * side + 0.4 * (s.y - 0.6);
-  float shrub = smoothstep(0.64 - blur, 0.64 + blur, shrubs);
-  col = mix(col, mix(u_leaf * 0.7, u_leaf_hi * 0.8, tone), shrub);
-
-  // Light caught on wet leaves: soft discs, flickering as the leaves move.
-  vec2 g = (s + sway * 0.5) / 0.085;
-  vec2 base = floor(g - 0.5);
-  for (int j = 0; j < 2; j++) {
-    for (int i = 0; i < 2; i++) {
-      vec2 cell = base + vec2(float(i), float(j));
-      float h = ed_hash(cell + o);
-      vec2 c = cell + 0.25 + 0.5 * vec2(ed_hash(cell + o + 3.1), ed_hash(cell + o + 7.3));
-      float r = mix(0.2, 0.45, ed_hash(cell + o + 11.0));
-      float disc = 1.0 - smoothstep(r * mix(0.55, 0.8, sharp), r, length(g - c));
-      float b = (0.3 + 0.7 * fract(h * 13.0)) * (0.65 + 0.35 * sin(t * (0.4 + h) + h * 40.0));
-      col += u_glint * disc * b * step(h, 0.32) * (0.25 + 0.75 * max(trees, shrub)) * 0.2;
-    }
-  }
-  return col;
-}
-`;
-const GLASS_PART = `
-uniform vec2 u_size;        // this monitor's size, in pixels
-uniform vec2 u_origin;      // where it sits in the canvas, in pixels
-uniform float u_px;         // pixels per logical pixel
-uniform float u_unit;       // pixels per simulation unit
-uniform vec3 u_fog_col;     // the fog's colour at this time of day
-uniform float u_fog;        // how fogged the glass is, 0 to 1
-uniform float u_grain_seed; // changes a few times a second
-uniform float u_level;      // overall brightness
-uniform float u_debug;      // 0 the picture, 1 the water layer
-
-const float ED_DEPTH = 0.42;    // the water layer's depth at a drop's edge (its sprites')
-const float ED_LENS = 0.30;     // how wide a drop sees, in canvas heights from its middle
-
-float ed_depth(vec2 uv) {
-  return texture2D(cogl_sampler0, uv).r;
-}
-
-// The glass at q (logical pixels of the canvas), wuv its place in this monitor's water
-// layer. fog scales the fog: 0 where the glass has been wiped.
-vec3 ed_glass(vec2 q, vec2 wuv, float fog) {
-  float h = u_canvas.y / u_px;
-  vec2 s = q / h;
-  vec2 o = vec2(u_seed * 113.0, u_seed * 59.0);
-
-  // The water layer: red is depth, blue over red is a trail through the fog.
-  vec4 w = texture2D(cogl_sampler0, wuv);
-  float depth = w.r;
-  float clear = clamp((w.b - w.r) / max(1.0 - w.r, 0.02), 0.0, 1.0);
-
-  // Fog lifts the light toward its own colour, more low on the glass, with a fine grain
-  // of condensation; a trail clears it, and the garden there is a little sharper.
-  float f = u_fog * fog * (0.75 + 0.5 * ed_fbm(q / 240.0 + o)) * (0.85 + 0.3 * s.y);
-  f = clamp(f, 0.0, 1.0) * (1.0 - clear);
-  vec3 col = ed_garden(s, max(1.0 - fog, 0.3 * clear));
-  col = mix(col, u_fog_col, f * 0.6);
-  col += (ed_hash(floor(q * u_px) + o) - 0.5) * 0.035 * f;
-
-  // A drop is a small lens. Its depth rises from its edge to its middle; rho runs from
-  // 0 in the middle to 1 at the edge, and the slope points inward. So the view through
-  // it reaches further out the nearer the edge, on the far side: the garden wide, upside
-  // down (the sky at its bottom) and sharper, a little brighter, darker at the rim where
-  // the water bends the light away.
-  float water = smoothstep(ED_DEPTH - 0.015, ED_DEPTH + 0.025, depth);
-  if (water > 0.0) {
-    vec2 d = vec2(max(0.6 * u_unit, 1.0)) / u_size;
-    vec2 slope = vec2(ed_depth(wuv + vec2(d.x, 0.0)) - ed_depth(wuv - vec2(d.x, 0.0)),
-                      ed_depth(wuv + vec2(0.0, d.y)) - ed_depth(wuv - vec2(0.0, d.y)));
-    float rho = sqrt(1.0 - clamp((depth - ED_DEPTH) / (1.0 - ED_DEPTH), 0.0, 1.0));
-    vec2 inward = slope / max(length(slope), 0.0001);
-    vec3 dcol = ed_garden(s + inward * rho * ED_LENS, 1.0) * 1.12;
-    dcol *= 1.0 - 0.6 * smoothstep(0.6, 0.98, rho);
-    col = mix(col, dcol, water);
-  }
-
-  if (u_debug > 0.5)
-    col = vec3(depth) + vec3(0.15, 0.35, 0.95) * clear * (1.0 - depth) * 0.8;
-  return col;
-}
-
-// Grain, so gradients don't band on 8-bit panels, and the window's edges in shadow.
-vec3 ed_finish(vec3 col, vec2 p) {
-  float n = ed_hash(floor(p) + u_grain_seed);
-  vec3 ov = mix(2.0 * col * n, 1.0 - 2.0 * (1.0 - col) * (1.0 - n), step(0.5, col));
-  col = mix(col, ov, 0.05);
-  vec2 c = (p + u_origin) / u_canvas;
-  float v = length((c - 0.5) * 2.0) / 1.41421;
-  return col * (1.0 - 0.4 * clamp((v - 0.5) / 0.5, 0.0, 1.0)) * (u_debug > 0.5 ? 1.0 : u_level);
-}
-`;
-const GLASS_CODE = `
-vec2 p = cogl_tex_coord_in[0].xy * u_size;   // this monitor's pixels
-vec3 col = ed_glass((p + u_origin) / u_px, cogl_tex_coord_in[0].xy, 1.0);
-cogl_color_out = vec4(ed_finish(col, p), 1.0);
-`;
-
+/* ---------- what the study is set to ---------- */
+// The owner's third tuning (2026-12-21), by the study's keys. A stage can change some.
+const TUNE = {
+    rain: 20, gusts: 0.5, drops: 375, size: 0.5, widest: 1.4, spread: 1,
+    slips: 6, slipLen: 0.5, smudge: 0.5, smudgeFog: 11,
+    runMass: 40, runners: 3, knock: 0.65, crit: 2.6, slowCross: 50, critCross: 3.5, veer: 0.9, beads: 1.45,
+    trailWidth: 0.85, fogReturn: 30, trailSoft: 0.75, trailTaper: 0.3,
+    fog: 0.56, fogUneven: 0.9, fogLow: 0.9, fogGrain: 0.03, fogDrops: 0,
+    lens: 0.65, lensLight: 1.08, rim: 0.35, edge: 0.08, mist: 0.25, mistSize: 1.5,
+    blur: 1.1, glints: 0.9, level: 0.62,
+};
+const SHADER_TUNING = {
+    u_blur: 'blur', u_glints: 'glints', u_fog: 'fog', u_fog_uneven: 'fogUneven', u_fog_low: 'fogLow',
+    u_fog_grain: 'fogGrain', u_fog_drops: 'fogDrops', u_lens: 'lens', u_lens_light: 'lensLight',
+    u_rim: 'rim', u_edge: 'edge', u_mist: 'mist', u_mist_size: 'mistSize', u_level: 'level',
+};
 // The study's overcast day.
 const DAY = {
     u_sky: '#d5ddd9', u_sky_hi: '#b6c4c2', u_leaf: '#244a2a', u_leaf_hi: '#5e8e47',
     u_lawn: '#4b7b37', u_glint: '#f4f7ec', u_fog_col: '#bfcbc5',
 };
-const FOG = 0.65;     // "Fogged"
-const LEVEL = 0.75;   // 75 % brightness
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
-/* ---------- the simulation, as in design/rain.html ---------- */
-const UNIT_H = 800;              // the primary monitor's height, in units
 const SIM_GAP = 1 / 30 - 0.004;  // the simulation steps 30 times a second
-const DROPS_A_MONITOR = 375;
-const RUNNING_A_MONITOR = 20;    // drops running at once; others wait, growing
-const TRAILS_A_MONITOR = 200;
-const SHAPES = 8;                // drop-0 to drop-7 cling; drop-8 runs; drop-9 is a trail
-const SPREAD = 0.06;
-const SETTLE = 0.16;
-const FOG_RETURN = 24;
-const TRAIL_STEP = 18;
-const PREWARM = 20;              // seconds of rain before the first frame
-const GRID = 48;
-const CREEP = 2.2;
-const FULL = 0.9;                // past this share of the budget, rain lands on drops
-const RUN_SLOW = 1.5;            // below this many times the running size, merges slow a runner
-const RUN_CRIT = 3;              // from this many times, a runner is at its critical speed
+// Seconds of rain before the first frame, so trails have reached their usual number.
+const PREWARM = 60;
+const FILL_LIFE = 11;            // seconds a stand-in lasts, as the study's smudges do
 const BASE = 64;                 // the actors' own size, logical pixels
 const EDGE = 0.5;                // a drop's edge in its image, in half-images
+const CELL = 128;                // the sheet's cells, in its own pixels
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const radiusOf = m => Math.sqrt(m) * 1.35;
-const cellKey = (i, j) => i * 100003 + j;
-const within = (mon, x, y) => x >= mon.x && x < mon.x + mon.w && y >= mon.y && y < mon.y + mon.h;
 
-function gridOf(items) {
-    const grid = new Map();
-    for (const it of items) {
-        const k = cellKey(Math.floor(it.x / GRID), Math.floor(it.y / GRID));
-        let list = grid.get(k);
-        if (!list) {
-            list = [];
-            grid.set(k, list);
+/* ---------- every trail piece and smudge as one actor ---------- */
+// The sheet of trail pieces and spots (sheet.png) as a texture. Cogl wants its colours multiplied
+// by their alpha. Cogl.Texture2D.new_from_data: cogl/cogl/cogl-texture-2d.h, 50.0 and
+// 51.0; the context as Shell's own screenshot.js gets it (50.0 and 51.0).
+function loadSheet(path) {
+    const image = GdkPixbuf.Pixbuf.new_from_file(path);
+    const w = image.get_width(), h = image.get_height(), from = image.get_pixels(), stride = image.get_rowstride();
+    const data = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+            const i = y * stride + x * 4, o = (y * w + x) * 4, a = from[i + 3];
+            for (let c = 0; c < 3; c++)
+                data[o + c] = Math.round(from[i + c] * a / 255);
+            data[o + 3] = a;
         }
-        list.push(it);
     }
-    return grid;
+    const context = global.stage.context.get_backend().get_cogl_context();
+    return Cogl.Texture2D.new_from_data(context, w, h, Cogl.PixelFormat.RGBA_8888_PRE, w * 4, data);
 }
 
-class Sim {
-    // monitors: rectangles in units, from the canvas's top-left.
-    constructor(monitors, height) {
-        this.monitors = monitors.map(m => ({...m, here: [], running: 0}));
-        this.height = height;
-        this.area = monitors.reduce((a, m) => a + m.w * m.h, 0);
-        this.drops = [];
-        this.trails = [];
-        this.rain = 12;
-        this.runMass = 40;
-        this.rainDue = 0;
-        this.resetCounts();
+// Draws upright pieces, each a cell of the sheet stretched over a rectangle: first the
+// smudges, `strength` as clear as a trail, then the trail pieces. One Clutter call a
+// piece: add_texture_rectangles() takes them all at once, but its introspection counts
+// numbers as rectangles, so from JavaScript it would read past the end of the list
+// (clutter/clutter/clutter-paint-node.c, 50.0 and 51.0).
+const Strokes = GObject.registerClass(
+class RainSpikeStrokes extends Clutter.Actor {
+    _init(sheet, strength, params) {
+        super._init(params);
+        this._sheet = sheet;
+        const list = alpha => ({
+            boxes: [], cells: [], count: 0,
+            color: new Cogl.Color({red: 255, green: 255, blue: 255, alpha: Math.round(255 * alpha)}),
+        });
+        this.smudges = list(strength);
+        this.trails = list(1);
+        this.paintMs = 0;
+        // Each cell's corners in the sheet, half a pixel in, so neighbours don't show.
+        const w = sheet.get_width(), h = sheet.get_height(), columns = w / CELL, rows = h / CELL;
+        this._corners = Array.from({length: columns * rows}, (_, i) => {
+            const c = i % columns, r = Math.floor(i / columns);
+            return [c / columns + 0.5 / w, r / rows + 0.5 / h, (c + 1) / columns - 0.5 / w, (r + 1) / rows - 0.5 / h];
+        });
     }
 
-    resetCounts() {
-        this.merges = 0;
-        this.runs = 0;
-        this.kicks = 0;
-        this.drips = 0;
-        this.dried = 0;
-        this.landed = 0;
+    begin() {
+        this.smudges.count = this.trails.count = 0;
     }
 
-    monitorOf(x, y) {
-        return this.monitors.find(mon => within(mon, x, y));
+    // A piece: a cell, its middle, and half its width and height, in pixels.
+    add(list, cell, x, y, hw, hh) {
+        const i = list.count++;
+        list.boxes[i] ??= new Clutter.ActorBox();
+        list.boxes[i].init(x - hw, y - hh, x + hw, y + hh);
+        list.cells[i] = cell;
     }
 
-    add(x, y, m) {
-        const d = {
-            x, y, m, age: 0, shape: Math.floor(Math.random() * SHAPES), turn: Math.random() * 360,
-            stretch: 0.85 + Math.random() * 0.3, running: false, vy: 0, stall: 0,
-            sinceBead: 0, tx: x, ty: y, squash: 0, squashAge: 1, dry: false, dead: false,
-        };
-        this.drops.push(d);
-        return d;
+    end() {
+        this.queue_redraw();
     }
 
-    startRun(d) {
-        const mon = this.monitorOf(d.x, d.y);
-        if (mon && mon.running >= RUNNING_A_MONITOR)
-            return false;   // it waits its turn
-        if (mon)
-            mon.running++;
-        d.running = true;
-        d.vy = 0;
-        d.stall = 0;
-        d.tx = d.x;
-        d.ty = d.y;
-        d.sinceBead = 0;
-        this.runs++;
-        return true;
-    }
-
-    // How much a runner still slows and wavers: 1 below RUN_SLOW times the running size,
-    // 0 from RUN_CRIT times (critical speed), easing between.
-    slowing(m) {
-        return 1 - clamp((m / this.runMass - RUN_SLOW) / (RUN_CRIT - RUN_SLOW), 0, 1);
-    }
-
-    knock(d, hit) {
-        const runM = this.runMass;
-        if (hit && !d.running && d.m > 0.7 * runM &&
-            Math.random() < 0.3 + 0.5 * clamp((d.m / runM - 0.7) / 0.6, 0, 1) && this.startRun(d))
-            this.kicks++;
-    }
-
-    // On nearly full glass, rain lands more and more often on a drop already there.
-    spatter() {
-        let pick = Math.random() * this.area, mon = this.monitors[0];
-        for (const m of this.monitors) {
-            pick -= m.w * m.h;
-            if (pick <= 0) {
-                mon = m;
-                break;
-            }
-        }
-        const m = 2.5 + 24 * Math.random() ** 2.2;
-        const full = clamp((mon.here.length / DROPS_A_MONITOR - FULL) / (1 - FULL), 0, 1);
-        if (mon.here.length && Math.random() < full) {
-            const d = mon.here[Math.floor(Math.random() * mon.here.length)];
-            if (!d.dead && !d.dry) {
-                d.m += m;
-                d.squash = Math.min(0.55, d.squash + 0.2);
-                d.squashAge = 0;
-                this.landed++;
-                this.knock(d, true);
-                return;
-            }
-        }
-        const x = mon.x + Math.random() * mon.w, y = mon.y + Math.random() * mon.h;
-        this.add(x, y, m);
-        const r = radiusOf(m);
-        const bits = Math.floor(Math.random() * 4.5);
-        for (let i = 0; i < bits; i++) {
-            const a = Math.random() * Math.PI * 2, dist = r * (1.4 + Math.random() * 2.4);
-            this.add(x + Math.cos(a) * dist, y + Math.sin(a) * dist, 0.25 + Math.random() * 1.6);
-        }
-    }
-
-    step(dt) {
-        const runM = this.runMass;
-        this.rainDue += dt * this.rain * this.area / (UNIT_H * UNIT_H);
-        for (; this.rainDue >= 1; this.rainDue--)
-            this.spatter();
-
-        for (const d of this.drops) {
-            if (d.dead)
+    vfunc_paint_node(root) {
+        const t0 = GLib.get_monotonic_time();
+        for (const {boxes, cells, count, color} of [this.smudges, this.trails]) {
+            if (!count)
                 continue;
-            d.age += dt;
-            d.squashAge += dt;
-            if (d.dry) {
-                d.m -= dt * Math.max(4, d.m * 3);
-                if (d.m < 0.2) {
-                    d.dead = true;
-                    this.dried++;
-                }
-                continue;
+            const node = Clutter.TextureNode.new(this._sheet, color,
+                Clutter.ScalingFilter.LINEAR, Clutter.ScalingFilter.LINEAR);
+            for (let i = 0; i < count; i++) {
+                const c = this._corners[cells[i]];
+                node.add_texture_rectangle(boxes[i], c[0], c[1], c[2], c[3]);
             }
-            if (!d.running) {
-                d.y += dt * CREEP * clamp((d.m / runM - 0.6) / 0.4, 0, 1);
-                if (d.m > runM && Math.random() < dt * 0.45 * (d.m / runM - 1) ** 1.3)
-                    this.startRun(d);
-            }
-            if (d.running) {
-                // Straight down, faster the heavier, up to its critical speed; small ones
-                // catch now and then. Only a drop it meets moves it sideways.
-                const s = this.slowing(d.m);
-                if (d.stall > 0) {
-                    d.stall -= dt;
-                    d.vy *= 0.5;
-                } else {
-                    const top = 16 + 34 * clamp((d.m - 0.5 * runM) / (RUN_CRIT * runM - 0.5 * runM), 0, 1);
-                    d.vy += (top - d.vy) * Math.min(1, dt * 3);
-                    if (Math.random() < dt * 0.4 * s)
-                        d.stall = 0.15 + Math.random() * 0.6;
-                }
-                const dy = d.vy * dt;
-                d.y += dy;
-                const fast = clamp(d.vy / 40, 0, 1);
-                d.sinceBead += dy * s;   // at critical speed, no beads: it sweeps its path
-                if (d.sinceBead > (5 + Math.random() * 8) / (0.6 + 0.8 * fast)) {
-                    d.sinceBead = 0;
-                    const b = Math.min(d.m * 0.04, 1.4) + 0.15 * Math.random();
-                    d.m -= b;
-                    const r = radiusOf(d.m);
-                    this.add(d.x + (Math.random() - 0.5) * r * 0.8, d.y - r * 1.1, b);
-                    this.drips++;
-                }
-                // Upright pieces: after a merge moved it, the next starts at its new place.
-                if (Math.abs(d.y - d.ty) > TRAIL_STEP || Math.abs(d.x - d.tx) > 0.5) {
-                    this.trails.push({x0: d.tx, y0: d.ty, x1: d.tx, y1: d.y, w: radiusOf(d.m) * (1 - 0.2 * s), life: 1});
-                    d.tx = d.x;
-                    d.ty = d.y;
-                }
-                if (d.m < 0.45 * runM) {
-                    d.running = false;
-                    d.vy = 0;
-                    d.age = Math.min(d.age, 0.2);
-                }
-                if (d.y - radiusOf(d.m) > this.height)
-                    d.dead = true;
-            }
+            root.add_child(node);
         }
-
-        this._merge(gridOf(this.drops));
-
-        // Within budget: the oldest small drops dry up first, then the oldest of any.
-        // Each monitor keeps its clinging drops and its count of running ones.
-        for (const mon of this.monitors) {
-            mon.here = [];
-            mon.running = 0;
-        }
-        for (const d of this.drops) {
-            if (d.dead || d.dry)
-                continue;
-            const mon = this.monitorOf(d.x, d.y);
-            if (!mon)
-                continue;
-            if (d.running)
-                mon.running++;
-            else
-                mon.here.push(d);
-        }
-        for (const mon of this.monitors) {
-            let over = mon.here.length + mon.running - DROPS_A_MONITOR;
-            for (const small of [true, false]) {
-                for (const d of mon.here) {
-                    if (over <= 0)
-                        break;
-                    if (d.dry || (small && d.m > runM * 0.25))
-                        continue;
-                    d.dry = true;
-                    over--;
-                }
-            }
-            mon.here = mon.here.filter(d => !d.dry);
-        }
-
-        for (const tr of this.trails)
-            tr.life -= dt / FOG_RETURN;
-        this.trails = this.trails.filter(tr => tr.life > 0);
-        for (const mon of this.monitors) {
-            const here = this.trails.filter(tr => within(mon, tr.x1, tr.y1));
-            for (let i = 0; i < here.length - TRAILS_A_MONITOR; i++)
-                here[i].life = 0;
-        }
-        this.trails = this.trails.filter(tr => tr.life > 0);
-        this.drops = this.drops.filter(d => !d.dead);
+        this.paintMs += (GLib.get_monotonic_time() - t0) / 1000;
     }
-
-    _merge(grid) {
-        for (const d of this.drops) {
-            if (d.dead)
-                continue;
-            const ci = Math.floor(d.x / GRID), cj = Math.floor(d.y / GRID);
-            for (let i = -1; i <= 1; i++) {
-                for (let j = -1; j <= 1; j++) {
-                    for (const o of grid.get(cellKey(ci + i, cj + j)) ?? []) {
-                        if (o === d || o.dead || d.dead)
-                            continue;
-                        const ra = radiusOf(d.m), rb = radiusOf(o.m);
-                        const dist = Math.hypot(d.x - o.x, d.y - o.y);
-                        let sweep = 0;   // a runner at speed takes in a wider band
-                        if (d.running || o.running)
-                            sweep = 0.25 * (1 - this.slowing(d.running ? d.m : o.m));
-                        if (dist > (0.8 + sweep) * (ra + rb))
-                            continue;
-                        let keep = d, gone = o;
-                        if (d.running !== o.running ? o.running : o.m > d.m)
-                            [keep, gone] = [o, d];
-                        const m = keep.m + gone.m;
-                        const hit = Math.min(keep.age, gone.age) < 0.12 && Math.max(keep.age, gone.age) > 0.5;
-                        // A small runner slows by its share of the water, moves a little
-                        // toward it and stretches; that fades with size, and at critical
-                        // speed it keeps its speed and course.
-                        let pulse = 1;
-                        if (keep.running) {
-                            const s = this.slowing(m);   // by its size after the merge
-                            keep.x = (keep.x * keep.m + gone.x * gone.m * 0.5 * s) / (keep.m + gone.m * 0.5 * s);
-                            keep.vy *= 1 - s * (gone.m / m);
-                            pulse = 0.5 * s;
-                        } else {
-                            keep.x = (keep.x * keep.m + gone.x * gone.m) / m;
-                            keep.y = (keep.y * keep.m + gone.y * gone.m) / m;
-                        }
-                        keep.squash = pulse * Math.min(0.55, (dist + rb) / Math.max(radiusOf(m), 0.5) * 0.35);
-                        keep.squashAge = 0;
-                        keep.m = m;
-                        keep.dry = false;
-                        gone.dead = true;
-                        this.merges++;
-                        this.knock(keep, hit);
-                    }
-                }
-            }
-        }
-    }
-}
+});
 
 /* ---------- one monitor's water layer ---------- */
 class Water {
-    // k: logical pixels a unit; origin: the monitor's place in the canvas, in pixels.
-    constructor({monitor, index, canvas, k, seed, parent, createShaderEffect, shapesDir}) {
+    // k: logical pixels a unit; the monitor's place is in the canvas, in pixels.
+    constructor({monitor, index, canvas, k, seed, parent, createShaderEffect, study, sheet, shapesDir}) {
         this.monitor = monitor;
         this.k = k;
-        this.origin = [monitor.x - canvas.x, monitor.y - canvas.y];
+        this.study = study;
         this.shapesDir = shapesDir;
         this.box = new St.Widget({
             name: `rain-spike-${index}`, x: monitor.x, y: monitor.y,
@@ -544,24 +174,30 @@ class Water {
             width: monitor.width, height: monitor.height,
             style: 'background-color: rgba(0, 0, 0, 0.004);',
         });
-        this.trailBox = new St.Widget();
+        // Laid out once: drops move by translation, which only redraws. Moving them by
+        // position, or showing and hiding them, would lay out the box again and with it
+        // every actor in it (clutter-actor.c, clutter_actor_real_queue_relayout, at 50.0
+        // and 51.0); set_no_layout() keeps showing and hiding to the one actor (as Shell
+        // does for its uiGroup, js/ui/layout.js at 50.0 and 51.0).
+        this.strokes = new Strokes(sheet, TUNE.smudge, {width: monitor.width, height: monitor.height});
         this.dropBox = new St.Widget();
-        this.layer.add_child(this.trailBox);
+        this.dropBox.set_no_layout(true);
+        this.layer.add_child(this.strokes);
         this.layer.add_child(this.dropBox);
 
-        this.effect = createShaderEffect('RainSpike', GARDEN_DECLARATIONS + GLASS_PART, GLASS_CODE);
+        this.effect = createShaderEffect('RainSpike', study.GLASS_DECLARATIONS, study.GLASS_CODE);
         const set = (name, v) => this.effect.setUniform(name, v);
         set('u_size', [monitor.width, monitor.height]);
-        set('u_origin', this.origin);
+        set('u_origin', [monitor.x, monitor.y]);
         set('u_canvas', [canvas.width, canvas.height]);
         set('u_px', [1]);
         set('u_unit', [k]);
         set('u_seed', [seed]);
         for (const [name, hex] of Object.entries(DAY))
             set(name, rgb(hex));
+        for (const [name, key] of Object.entries(SHADER_TUNING))
+            set(name, [TUNE[key]]);
         set('u_moon', [0]);
-        set('u_fog', [FOG]);
-        set('u_level', [LEVEL]);
         set('u_debug', [0]);
         set('u_time', [0]);
         set('u_grain_seed', [0]);
@@ -569,128 +205,175 @@ class Water {
         this.box.add_child(this.layer);
         parent.add_child(this.box);
 
-        // Actors in use, by drop or trail piece; idle ones, by drop shape.
+        // Drop actors in use, by drop; idle ones, by image.
         this.live = new Map();
-        this.liveTrails = new Map();
-        this.idle = Array.from({length: SHAPES + 1}, () => []);
-        this.idleTrails = [];
+        this.idle = Array.from({length: study.SHAPES + 1}, () => []);
+        this.fill = 0;     // fill up to this many trail pieces and smudges
+        this.fills = [];
         this.made = 0;
-        this.shown = {drops: 0, trails: 0};
+        this.changes = 0;  // actors changed
+        this.shown = {drops: 0, trails: 0, smudges: 0, fills: 0};
     }
 
-    _take(shape) {
-        let a = this.idle[shape].pop();
+    // An actor showing image `cell`, from the pool if it has one.
+    _take(cell) {
+        let a = this.idle[cell].pop();
         if (!a) {
             a = new St.Widget({
-                width: BASE, height: BASE, pivot_point: new Graphene.Point({x: 0.5, y: 0.5}),
-                style: `background-image: url("${this.shapesDir}/drop-${shape}.png"); background-size: contain;`,
+                x: -BASE / 2, y: -BASE / 2, width: BASE, height: BASE, pivot_point: new Graphene.Point({x: 0.5, y: 0.5}),
+                style: `background-image: url("${this.shapesDir}/drop-${cell}.png"); background-size: contain;`,
             });
             this.dropBox.add_child(a);
             this.made++;
         }
         a.show();
-        return {actor: a, shape, last: []};
+        return {actor: a, cell, last: []};
     }
 
-    _takeTrail() {
-        let a = this.idleTrails.pop();
-        if (!a) {
-            // drop-9: blue, clear all through its middle, soft at its sides and ends.
-            a = new St.Widget({
-                width: BASE, height: BASE, pivot_point: new Graphene.Point({x: 0.5, y: 0.5}),
-                style: `background-image: url("${this.shapesDir}/drop-${SHAPES + 1}.png"); background-size: contain;`,
-            });
-            this.trailBox.add_child(a);
-            this.made++;
+    _give(entry) {
+        entry.actor.hide();
+        this.idle[entry.cell].push(entry.actor);
+    }
+
+    // The actor for drop d, showing image `cell`: the one it has, or another from the
+    // pool when it needs a different image.
+    _entry(d, cell) {
+        let e = this.live.get(d);
+        if (e && e.cell !== cell) {
+            this._give(e);
+            e = null;
         }
-        a.show();
-        return {actor: a, last: []};
+        if (!e) {
+            e = this._take(cell);
+            this.live.set(d, e);
+        }
+        return e;
     }
 
     // Sets an actor's place, scale and turn, only where the change would show: a tenth
     // of a pixel, 2 % of its size, a degree. Clutter turns an actor before scaling it,
     // so it stretches along its parent's axes, not its own (clutter-actor.c,
-    // clutter_actor_real_apply_transform: rotate, then scale, at 50.0 and 51.0); trail
-    // pieces stay upright for that reason, and a drop's stretch is upright too.
-    static _apply(entry, x, y, sx, sy, turn) {
+    // clutter_actor_real_apply_transform: rotate, then scale, at 50.0 and 51.0).
+    _apply(entry, x, y, sx, sy, turn) {
         const l = entry.last;
         if (l.length && Math.abs(x - l[0]) < 0.1 && Math.abs(y - l[1]) < 0.1 &&
             Math.abs(sx / l[2] - 1) < 0.02 && Math.abs(sy / l[3] - 1) < 0.02 && Math.abs(turn - l[4]) < 1)
             return;
         const a = entry.actor;
-        a.set_position(x - BASE / 2, y - BASE / 2);
+        a.set_translation(x, y, 0);
         a.set_scale(sx, sy);
         a.rotation_angle_z = turn;
         entry.last = [x, y, sx, sy, turn];
+        this.changes++;
     }
 
-    sync(sim) {
-        const k = this.k, [ox, oy] = this.origin, w = this.monitor.width, h = this.monitor.height;
-        const inside = (x, y, r) => x + r > 0 && x - r < w && y + r > 0 && y - r < h;
+    _inside(x, y, r) {
+        return x + r > 0 && x - r < this.monitor.width && y + r > 0 && y - r < this.monitor.height;
+    }
 
-        const seenTrails = new Set();
+    sync() {
+        this.strokes.begin();
+        this._syncTrails();
+        this._syncSmudges();
+        this._syncFills();
+        this.strokes.end();
+        this._syncDrops();
+    }
+
+    // As the study's drawWater(), here and below. A trail's pieces, narrowing once along
+    // all its length.
+    _syncTrails() {
+        const {study, k, strokes} = this, {TAPERS, sim} = study, ox = this.monitor.x, oy = this.monitor.y;
+        const taper = TUNE.trailTaper;
         for (const tr of sim.trails) {
-            const x0 = tr.x0 * k - ox, y0 = tr.y0 * k - oy, x1 = tr.x1 * k - ox, y1 = tr.y1 * k - oy;
-            // The fog closes in from the trail's sides, in steps of a sixteenth of its
-            // width, so each piece changes a few times over FOG_RETURN, not every frame.
-            const narrow = Math.sqrt(Math.ceil(tr.life * 16) / 16);
-            const len = Math.hypot(x1 - x0, y1 - y0), tw = tr.w * k;
-            const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-            if (!inside(mx, my, len + tw))
+            const now = study.trailNow(tr), P = now.pieces;
+            if (!P.length || now.width <= 0)
                 continue;
-            let e = this.liveTrails.get(tr);
-            if (!e) {
-                e = this._takeTrail();
-                this.liveTrails.set(tr, e);
+            const T = P[0].top, H = P[P.length - 1].bottom;
+            const wide = y => taper + (1 - taper) * clamp((y - T) / Math.max(H - T, 1e-3), 0, 1);
+            for (let i = 0; i < P.length; i++) {
+                const p = P[i], last = i === P.length - 1;
+                const wb = wide(p.bottom), ratio = wide(p.top) / wb;
+                const step = clamp(Math.round((ratio - taper) / (1 - taper) * (TAPERS - 1)), 0, TAPERS - 1);
+                const x = p.x * k - ox, top = p.top * k - oy, bottom = (p.bottom + (last ? 0 : 0.5)) * k - oy;
+                const half = (bottom - top) / 2, w = tr.w * k * now.width * wb;
+                if (half < 0.25 || w < 0.3 || !this._inside(x, (top + bottom) / 2, half + w))
+                    continue;
+                strokes.add(strokes.trails, ((i === 0 ? 0 : 1) + (last ? 0 : 2)) * TAPERS + step,
+                    x, (top + bottom) / 2, w, half);
             }
-            seenTrails.add(tr);
-            Water._apply(e, mx, my, (2 * tw * narrow) / BASE, (len + 1.2 * tw) / BASE, 0);
         }
-        for (const [tr, e] of this.liveTrails) {
-            if (!seenTrails.has(tr)) {
-                e.actor.hide();
-                this.idleTrails.push(e.actor);
-                this.liveTrails.delete(tr);
-            }
-        }
+        this.shown.trails = strokes.trails.count;
+    }
 
+    // Slides, one piece each, and spots.
+    _syncSmudges() {
+        const {study, k, strokes} = this, {sim} = study, ox = this.monitor.x, oy = this.monitor.y;
+        for (const sl of sim.slides) {
+            const now = study.trailNow(sl, TUNE.smudgeFog), P = now.pieces;
+            if (!P.length || now.width <= 0)
+                continue;
+            const x = study.headOf(sl).x * k - ox, top = P[0].top * k - oy, bottom = P[P.length - 1].bottom * k - oy;
+            const half = (bottom - top) / 2, w = sl.w * k * now.width;
+            if (half >= 0.25 && w >= 0.3 && this._inside(x, (top + bottom) / 2, half + w))
+                strokes.add(strokes.smudges, 0, x, (top + bottom) / 2, w, half);
+        }
+        for (const sp of sim.spots) {
+            const x = sp.x * k - ox, y = sp.y * k - oy, half = sp.r * study.spotNow(sp) * k / EDGE;
+            if (half >= 0.3 && this._inside(x, y, half))
+                strokes.add(strokes.smudges, sp.cell, x, y, half, half);
+        }
+        this.shown.smudges = strokes.smudges.count;
+    }
+
+    // Stand-ins, up to this.fill pieces in all.
+    _syncFills() {
+        const {k, strokes} = this, time = this.study.sim.time;
+        const wanted = Math.max(0, this.fill - this.shown.trails - this.shown.smudges);
+        const place = age => ({
+            x: Math.random() * this.monitor.width, y: Math.random() * this.monitor.height,
+            w: (2 + 4 * Math.random()) * k, half: (4 + 10 * Math.random()) * k, born: time - age,
+        });
+        this.fills.length = Math.min(this.fills.length, wanted);
+        // A new one starts at a random age, so they don't all narrow together.
+        while (this.fills.length < wanted)
+            this.fills.push(place(Math.random() * FILL_LIFE));
+        for (const f of this.fills) {
+            if (time - f.born >= FILL_LIFE)
+                Object.assign(f, place(0));
+            strokes.add(strokes.smudges, 0, f.x, f.y, f.w * Math.sqrt(1 - (time - f.born) / FILL_LIFE), f.half);
+        }
+        this.shown.fills = wanted;
+    }
+
+    _syncDrops() {
+        const {study, k} = this, {SHAPES, sim} = study, ox = this.monitor.x, oy = this.monitor.y;
         const seen = new Set();
         for (const d of sim.drops) {
-            const spread = 1 + 0.45 * Math.exp(-d.age / SPREAD);
-            const half = radiusOf(d.m) * spread * k / EDGE;
+            const spread = 1 + TUNE.spread * Math.exp(-d.age / 0.06);
+            const half = study.radiusOf(d.m) * spread * k / EDGE, long = study.longOf(d.m);
             const x = d.x * k - ox, y = d.y * k - oy;
-            if (!inside(x, y, half * 1.6))
+            if (!this._inside(x, y, half * long * 1.6))
                 continue;
-            const shape = d.running ? SHAPES : d.shape;
-            let e = this.live.get(d);
-            if (e && e.shape !== shape) {   // it began to run, or stopped: another image
-                e.actor.hide();
-                this.idle[e.shape].push(e.actor);
-                e = null;
-            }
-            if (!e) {
-                e = this._take(shape);
-                this.live.set(d, e);
-            }
+            const e = this._entry(d, d.running ? SHAPES : d.shape);
             seen.add(d);
-            const s = (2 * half) / BASE;
-            const squash = 1 + d.squash * Math.exp(-d.squashAge / SETTLE);
+            const s = 2 * half / BASE;
+            const squash = 1 + d.squash * Math.exp(-d.squashAge / study.SETTLE);
             if (d.running) {
-                const sy = 1 + 0.4 * clamp(d.vy / 40, 0, 1);
-                Water._apply(e, x, y, s / Math.sqrt(sy), s * sy, 0);
+                const sy = 1 + 0.4 * study.fastOf(d.vy);
+                this._apply(e, x, y, s / Math.sqrt(sy), s * sy * long, 0);
             } else {
-                const sag = 1 + 0.12 * clamp(d.m / sim.runMass, 0, 1);
-                Water._apply(e, x, y, s * d.stretch * squash, s / d.stretch * sag / Math.sqrt(squash), d.turn);
+                const sag = (1 + 0.12 * clamp(d.m / TUNE.runMass, 0, 1)) * long;
+                this._apply(e, x, y, s * d.stretch * squash, s / d.stretch * sag / Math.sqrt(squash), d.turn * 180 / Math.PI);
             }
         }
         for (const [d, e] of this.live) {
             if (!seen.has(d)) {
-                e.actor.hide();
-                this.idle[e.shape].push(e.actor);
+                this._give(e);
                 this.live.delete(d);
             }
         }
-        this.shown = {drops: seen.size, trails: seenTrails.size};
+        this.shown.drops = seen.size;
     }
 
     frame(t) {
@@ -703,19 +386,31 @@ class Water {
         this.layer.remove_effect(this.effect);
         this.box.destroy();
         this.live.clear();
-        this.liveTrails.clear();
     }
 }
 
+/* ---------- the stages ---------- */
+// tune: what the stage changes in TUNE; fill: fill each monitor with stand-ins up to this
+// many trail pieces and smudges.
+export const STAGES = [
+    {name: 'tuned', label: 'as tuned, gusts and all', tune: {}, fill: 0},
+    {name: 'gust', label: 'the hardest gust, held', tune: {gusts: 0, rain: 30, runners: 5}, fill: 0},
+    {name: 'full', label: 'the hardest gust, filled to the cap of 800', tune: {gusts: 0, rain: 30, runners: 5}, fill: 800},
+];
+
 /* ---------- the bench ---------- */
-// start() covers every monitor; setStage() changes the rain and how easily drops run;
-// after resetCounters() and a wait, report() logs what it measured; stop() takes it all
-// down. With modal, it takes the keyboard and pointer (Main.pushModal, Shell 50.0 and
+// study: the module make-study.js writes. start() covers every monitor; setStage() sets
+// one of STAGES; after resetCounters() and a wait, report() logs what it
+// measured; stop() takes it all down. With modal, it takes the keyboard and pointer (Main.pushModal, Shell 50.0 and
 // 51.0) and calls onInput on any key or click.
 export class Bench {
-    constructor({createShaderEffect, say, shapesDir, modal = false, onInput = null}) {
+    constructor({createShaderEffect, say, study, shapesDir, modal = false, onInput = null}) {
         this._createShaderEffect = createShaderEffect;
         this._say = say;
+        this._tune = {...TUNE};
+        this._study = {
+            ...study, ...study.makeStudy(this._tune, {now: () => GLib.get_monotonic_time() / 1000}),
+        };
         this._shapesDir = shapesDir;
         this._modal = modal;
         this._onInput = onInput;
@@ -731,11 +426,11 @@ export class Bench {
         };
         canvas.width = Math.max(...monitors.map(m => m.x + m.width)) - canvas.x;
         canvas.height = Math.max(...monitors.map(m => m.y + m.height)) - canvas.y;
-        const k = primary.height / UNIT_H;   // logical pixels a unit
+        const k = primary.height / this._study.UNIT_H;   // logical pixels a unit
 
         this._say(`hardware accelerated: ${global.backend.is_rendering_hardware_accelerated()}`);
         this._say(`monitors: ${monitors.map(m => `${m.width}x${m.height}+${m.x}+${m.y} (scale ${m.geometry_scale})`).join(', ')}; ` +
-            `${k.toFixed(2)} px a unit; at most ${DROPS_A_MONITOR} drops and ${TRAILS_A_MONITOR} trail pieces a monitor`);
+            `${k.toFixed(2)} px a unit; at most ${TUNE.drops} drops a monitor, ${TUNE.runners} running`);
 
         this._uiGroup = layout.uiGroup;
         this._before = new Set(this._uiGroup.get_children());
@@ -745,20 +440,21 @@ export class Bench {
         });
         this._uiGroup.add_child(this._root);
 
-        this._sim = new Sim(monitors.map(m => ({
-            x: (m.x - canvas.x) / k, y: (m.y - canvas.y) / k, w: m.width / k, h: m.height / k,
-        })), canvas.height / k);
+        const box = m => ({x: m.x, y: m.y, w: m.width, h: m.height});
+        this._study.simLayout(monitors.map(box), box(canvas), box(primary));
         const t0 = GLib.get_monotonic_time();
         for (let i = 0; i < PREWARM * 30; i++)
-            this._sim.step(1 / 30);
+            this._study.simStep(1 / 30);
         this._say(`${PREWARM} s of rain simulated before the start, in ${((GLib.get_monotonic_time() - t0) / 1000).toFixed(0)} ms`);
 
         const seed = Math.random();
+        const sheet = loadSheet(GLib.build_filenamev([this._shapesDir, 'sheet.png']));
         // Monitors relative to the root, which sits at the canvas's top-left.
         this._waters = monitors.map((m, index) => new Water({
             monitor: {...m, x: m.x - canvas.x, y: m.y - canvas.y, width: m.width, height: m.height},
             index, canvas: {x: 0, y: 0, width: canvas.width, height: canvas.height}, k, seed,
-            parent: this._root, createShaderEffect: this._createShaderEffect, shapesDir: this._shapesDir,
+            parent: this._root, createShaderEffect: this._createShaderEffect,
+            study: this._study, sheet, shapesDir: this._shapesDir,
         }));
         const primaryWater = this._waters[layout.primaryIndex] ?? this._waters[0];
 
@@ -804,11 +500,12 @@ export class Bench {
             if (now - last < SIM_GAP)
                 return;
             const tStep = GLib.get_monotonic_time();
-            this._sim.step(Math.min(now - last, 0.1));
+            this._study.simStep(Math.min(now - last, 0.1));
             this._simTotal += (GLib.get_monotonic_time() - tStep) / 1000;
             for (const w of this._waters) {
-                w.sync(this._sim);
+                w.sync();
                 w.frame(now - began);
+                this._pieces += (w.shown.trails + w.shown.smudges + w.shown.fills) / this._waters.length;
             }
             last = now;
             const ms = (GLib.get_monotonic_time() - tStep) / 1000;
@@ -819,11 +516,11 @@ export class Bench {
         this._timeline.start();
     }
 
-    // The rain (spatters a second per 800 × 800 units) and the size past which drops
-    // may run (units²), as the study's "Rain" and "Drops run".
-    setStage({rain, runMass}) {
-        this._sim.rain = rain;
-        this._sim.runMass = runMass;
+    // One of STAGES.
+    setStage({tune, fill}) {
+        Object.assign(this._tune, TUNE, tune);
+        for (const w of this._waters)
+            w.fill = fill;
     }
 
     resetCounters() {
@@ -833,23 +530,25 @@ export class Bench {
         this._jsTotal = 0;
         this._jsMax = 0;
         this._simTotal = 0;
-        this._sim.resetCounts();
+        this._pieces = 0;
+        for (const w of this._waters)
+            w.changes = w.strokes.paintMs = 0;
         this._views.clear();
     }
 
     report(label) {
         const seconds = (GLib.get_monotonic_time() - this._start) / 1e6;
-        const sim = this._sim;
-        const running = sim.drops.filter(d => d.running).length;
+        const steps = Math.max(this._steps, 1);
         const most = key => Math.max(...this._waters.map(w => w.shown[key]));
-        const made = this._waters.reduce((n, w) => n + w.made, 0);
-        this._say(`${label}: busiest monitor ${most('drops')} drop and ${most('trails')} trail actors ` +
-            `(${made} made in all); ${running} running; ` +
-            `JS ${(this._jsTotal / Math.max(this._steps, 1)).toFixed(2)} ms a step (most ${this._jsMax.toFixed(1)}; ` +
-            `simulation ${(this._simTotal / Math.max(this._steps, 1)).toFixed(2)}), ` +
-            `${(this._ticks / seconds).toFixed(1)} ticks a second; ` +
-            `${sim.merges} merges, ${sim.runs} runs (${sim.kicks} knocked loose), ${sim.landed} landed on drops, ` +
-            `${sim.drips} beads, ${sim.dried} dried`);
+        const all = key => this._waters.reduce((n, w) => n + w[key], 0);
+        this._say(`${label}: ${(this._pieces / steps).toFixed(0)} trail pieces and smudges a monitor on average; now, on the busiest, ` +
+            `${most('drops')} drops, ${most('trails')} trail pieces, ${most('smudges')} smudges, ` +
+            `${most('fills')} stand-ins (${all('made')} drop actors made in all); ` +
+            `${(all('changes') / steps).toFixed(0)} actors changed a step on all monitors; ` +
+            `JS ${(this._jsTotal / steps).toFixed(2)} ms a step (most ${this._jsMax.toFixed(1)}; ` +
+            `simulation ${(this._simTotal / steps).toFixed(2)}) and ` +
+            `${(this._waters.reduce((n, w) => n + w.strokes.paintMs, 0) / steps).toFixed(2)} ms painting pieces, ${(this._steps / seconds).toFixed(1)} steps and ` +
+            `${(this._ticks / seconds).toFixed(1)} ticks a second`);
         for (const [view, v] of this._views) {
             // get_layout() has no out annotation, so it fills a rectangle passed in.
             const r = new Mtk.Rectangle();

@@ -27,9 +27,19 @@ second monitor added and removed (2026-12-19).
     of day, with the Clock as a font or wiped in the fog. Since its second version the
     rain spatters, merges, runs and leaves trails, simulated drop by drop as the
     extension will do it.
-  - A throwaway spike, `spikes/rain/`, that measures the Rain's drops drawn as actors,
-    in a nested window or in your own session. On two 4K screens the rain study, as the
-    extension would draw it, keeps 30 frames a second in steady and in heavy rain.
+    - A Tuning section sets the rain, drops, trails, fog and garden, and copies the
+      settings as text.
+    - Heavy drops rest and slip, leaving short streaks. Drops taken in or dried up leave
+      clear spots. Both fog over again.
+    - The rain comes in gusts, over a few minutes.
+    - Runners veer a little toward a drop they take in. The biggest drops grow longer,
+      not wider.
+  - A throwaway spike, `spikes/rain/`, that measures the Rain as the extension would
+    draw it, in a nested window or in your own session.
+    - It runs the study's own shader and simulation.
+    - One actor a monitor draws all the trails and smudges. On two 4K screens that keeps
+      30 frames a second, even in the hardest gust.
+    - Installing it again no longer starts it by itself at the next login.
   - The plan sets the performance target: two side-by-side 4K screens.
   - `tools/nested.sh` explains how to try spanning: add monitors from the nested
     window's menu (Monitors → Add monitor).

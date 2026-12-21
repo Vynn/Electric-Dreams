@@ -117,22 +117,25 @@ lives in `spikes/`, follows the same lint and rules check as the extension, and 
 never packed into it. Its results go into the research notes.
 
 The rain spike (`spikes/rain/`) runs the rain study's glass shader and simulation as
-the module would, with one actor a drop (plan decisions 11 and 12), and measures it.
-`bench.js` is shared by its two runners; `make-shapes.js` writes the drop and trail
-images they show (plain `gjs`, run by the scripts below):
+the module would (plan decisions 11 and 12), and measures it: one actor a drop, and one
+a monitor for all the trail pieces and smudges. `bench.js` is shared by its two runners.
+The scripts below first run two helpers with plain `gjs`: `make-study.js` takes the
+shader and the simulation from `design/rain.html`, so the spike always runs the study's
+own code, and `make-shapes.js` writes the images.
 
 - **In a window:** `spikes/rain/run.sh` runs `spike.js` in a nested Shell (needs
-  `mutter-dev-bin`): steady rain, then heavy, about 35 seconds, and it ends by itself.
-  Shell's output is also saved to `build/tmp/spike.log`, and a screenshot of each stage
-  to `build/tmp/spike-steady.png` and `spike-heavy.png`.
+  `mutter-dev-bin`) for about 45 seconds, in three stages: as tuned, the hardest gust,
+  and that filled to the cap of 800 pieces. It ends by itself. `SPIKE_STAGES=tuned,full`
+  before it runs only the stages named. Shell's output is also saved to
+  `build/tmp/spike.log`, and a screenshot of each stage to `build/tmp/spike-<stage>.png`.
 - **In your own session, on your real monitors:** `spikes/rain/install.sh` installs it
   as its own throwaway extension (`electric-dreams-rain-spike@vynn.github.io`; Electric
   Dreams itself isn't touched). Log out and back in, then enable it: 5 seconds later it
-  covers every monitor for about 50 seconds (steady rain, then heavy), and any key or
-  click stops it. Then run
-  `spikes/rain/uninstall.sh`, or it runs again at your next login. The results are the
-  `spike:` lines in Shell's log. These scripts write outside the project, so you run
-  them yourself.
+  covers every monitor for about 75 seconds, and any key or click stops it. Then run
+  `spikes/rain/uninstall.sh`, or it runs again at your next login. Both scripts also
+  take the spike off Shell's list of enabled extensions (`forget.js`), so a new install
+  doesn't start until you enable it. The results are the `spike:` lines in Shell's log.
+  These scripts write outside the project, so you run them yourself.
 
 ## Logs
 
@@ -316,8 +319,8 @@ its main branch, not a release tag.
 | Lint and rules check | ESLint (GNOME's configuration) passes on the repository, and `tools/check-rules.sh` passes; each of its six rules fails as intended on a copy with one break each (2026-12-18). Both pass in CI since run 50434062397 (2026-12-18) |
 | Design study `design/clock-over-aurora.html` | Runs in a browser with no console errors (2026-12-18). Worst contrast over the shader with the chosen settings, two runs with different window sizes and random fields, each over one loop of the four themes: time 5.5:1 and 7.4:1; date at 85 % opacity 4.75:1 and 5.7:1, at 90 % (chosen) 6.2:1 (second run only). 36 points sampled under each line per step; thin strokes and anti-aliasing aren't modelled |
 | Design study `design/spanning.html` | Runs in a browser with no console errors (2026-12-18). Checked by eye in Claude's browser pane: all seven layouts, span and per-monitor modes, both field layouts, and unplugging a monitor with the fade. Its arithmetic is ported to the extension (`timebase.js`, `aurora/field.js`, `clock/logic.js`) and unit-tested there; its shader is the extension's, checked by a unit test |
-| Design study `design/rain.html` (third version) | The rain simulated drop by drop, one sprite a drop as the extension's actors will be, into a water layer that the glass shader turns into water over the garden worked out for every pixel (plan decision 11). Runs in a browser with no console errors at 30 frames a second, the simulation about 0.3 ms a step (2026-12-20, Chromium in Claude's browser pane). Checked by eye there at noon, at night and at dusk, at actual size and close up. In 30 simulated seconds of heavy rain, runners at critical speed never fell below 90 % of their speed from one step to the next. Contrast at one Clock position, 45 % shade, second version: the font Clock lowest 4.9:1 (time) and 5.6:1 (date) at noon, 12:1 at night; with the third version's bigger drops one reading of 4.4:1 at noon; wiped in the fog 1.0 to 1.4:1. Its density and look are still to be tuned. Earlier versions are in the history (362a51a for the first)
-| Rain spike `spikes/rain/` | Throwaway; lint and the rules check pass (2026-12-20). `run.sh` runs in a nested GNOME 50.1 session and ends with status 0, leaving nothing of its own. The session extension (`install.sh`, `uninstall.sh`) ran in the owner's GNOME 50.1 session on two 4K screens, four times between 2026-12-19 and 2026-12-20, each time leaving nothing behind; `uninstall.sh` removed it. With the third study: 30 frames a second on every screen in steady and in heavy rain. Stopping on a key or click hasn't been tried. Results in the research notes, "The spike for C" and "The third study, measured"
+| Design study `design/rain.html` (third version, after the look pass) | The rain simulated drop by drop, one sprite a drop as the extension's actors will be, with trails and smudges, into a water layer that the glass shader turns into water over the garden worked out for every pixel (plan decision 11). Its defaults are the owner's third tuning (2026-12-21). Runs in a browser with no console errors at 30 frames a second, the simulation 0.3 to 0.9 ms a step (2026-12-21, Chromium in Claude's browser pane; all seven layouts). Trail pieces and smudges a monitor: about 420, at most 543 in 4 simulated minutes; in the hardest gust about 570, at most 648. The garden's faint vertical seams between tree trunks are gone in 24 gardens measured. Contrast with the defaults, one garden, 64 readings over the day, 45 % shade: the font Clock lowest 7.1:1 (time) and 6.4:1 (date); wiped in the fog 1.0:1 at the lowest, 1.1:1 typically. Earlier versions are in the history (362a51a for the first) |
+| Rain spike `spikes/rain/` | Throwaway; lint and the rules check pass (2026-12-21). `run.sh` runs in a nested GNOME 50.1 session and ends with status 0, leaving nothing of its own. The session extension ran in the owner's GNOME 50.1 session on two 4K screens between 2026-12-19 and 2026-12-21, each time taking down everything of its own; a key or click stopped it once, early, as it should. With the study as tuned, in its hardest gust and filled to 800 pieces: 30 frames a second on every screen. After the change to `install.sh` and `uninstall.sh`, a new install stayed off at login until enabled, twice; `forget.js` was also tested on a throwaway settings file. Results in the research notes, "The spike for C" to "Trails and smudges as one actor" |
 | Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's checks for both layers and shader errors, first ran in run 50434062397 (2026-12-18), and all six jobs passed. The second-monitor step (milestone 4) passes on both since run 50538379726 (2026-12-19); the run before it failed while installing Mutter's test library, which the script now finds from the installed libmutter |
 | `tools/check-version.sh` | Passes on the repo at 0.2.0 and 0.3.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes. Monitors added from the window's menu show in windows of their own (owner, 2026-12-19) |
