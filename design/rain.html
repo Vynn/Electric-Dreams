@@ -418,7 +418,6 @@ uniform vec3 u_fog_col;     // the fog's colour at this time of day
 uniform float u_fog;        // how fogged the glass is, 0 to 1
 uniform float u_grain_seed; // changes a few times a second
 uniform float u_level;      // overall brightness
-uniform float u_debug;      // 0 the picture, 1 the water layer
 // From the tuning panel; constants once the look is settled.
 uniform float u_fog_uneven; // how uneven the fog is, 0 to 1
 uniform float u_fog_low;    // how much more fog there is low on the glass
@@ -500,9 +499,6 @@ vec3 ed_glass(vec2 q, vec2 wuv, float fog) {
     dcol *= 1.0 - u_rim * smoothstep(0.6, 0.98, rho);
     col = mix(col, mix(dcol, u_fog_col, f * 0.6 * u_fog_drops), water);
   }
-
-  if (u_debug > 0.5)
-    col = vec3(depth) + vec3(0.15, 0.35, 0.95) * clear * (1.0 - depth) * 0.8;
   return col;
 }
 
@@ -513,7 +509,7 @@ vec3 ed_finish(vec3 col, vec2 p) {
   col = mix(col, ov, 0.05);
   vec2 c = (p + u_origin) / u_canvas;
   float v = length((c - 0.5) * 2.0) / 1.41421;
-  return col * (1.0 - 0.4 * clamp((v - 0.5) / 0.5, 0.0, 1.0)) * (u_debug > 0.5 ? 1.0 : u_level);
+  return col * (1.0 - 0.4 * clamp((v - 0.5) / 0.5, 0.0, 1.0)) * u_level;
 }
 `;
 
@@ -521,6 +517,19 @@ const GLASS_CODE = `
 vec2 p = cogl_tex_coord_in[0].xy * u_size;   // this monitor's pixels
 vec3 col = ed_glass((p + u_origin) / u_px, cogl_tex_coord_in[0].xy, 1.0);
 cogl_color_out = vec4(ed_finish(col, p), 1.0);
+`;
+
+// This study's "Show: water layer": the layer itself instead of the picture, depth in
+// grey and where the fog is cleared in blue. Not in the extension.
+const SHOW_DECLARATIONS = `
+uniform float u_debug;      // 0 the picture, 1 the water layer
+`;
+const SHOW_CODE = `
+if (u_debug > 0.5) {
+  vec4 w = texture2D(cogl_sampler0, cogl_tex_coord_in[0].xy);
+  float clear = clamp((w.b - w.r) / max(1.0 - w.r, 0.02), 0.0, 1.0);
+  cogl_color_out = vec4(vec3(w.r) + vec3(0.15, 0.35, 0.95) * clear * (1.0 - w.r) * 0.8, 1.0);
+}
 `;
 
 // This study's way of showing "wiped in the fog": the glass with no fog, where the
@@ -1357,7 +1366,7 @@ function link(vs, fs) {
   for (const n of UNIFORMS) U[n] = gl.getUniformLocation(p, n);
   return { p, U, aPos: gl.getAttribLocation(p, 'a_pos') };
 }
-const glassProg = link(VERT(false), fragment(GLASS_DECLARATIONS, GLASS_CODE, 1, false));
+const glassProg = link(VERT(false), fragment(GLASS_DECLARATIONS + SHOW_DECLARATIONS, GLASS_CODE + SHOW_CODE, 1, false));
 const wipeProg = link(VERT(false), fragment(GLASS_DECLARATIONS, WIPE_CODE, 1, true));
 
 // The drop actors, as St would draw them: each a textured quad, premultiplied, over.

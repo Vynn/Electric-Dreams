@@ -232,9 +232,12 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
     garden out of focus, with light that follows the time of day: dawn, an overcast
     day, dusk and a well-moonlit night. Fogged glass, with trails that clear the fog and
     fog over again. The Clock's tint matches the scene. Code written for the project,
-    no third-party shaders. Still open: the Clock as the font or wiped in the fog (the
-    study measured wiped at 1.0 to 1.7:1, under the 4.5:1 rule), and the defaults for
-    fog, drops and brightness.
+    no third-party shaders. Settled since (owner, 2026-12-21): the Clock is the font, as
+    over the Aurora (with the study's defaults, never under 6.4:1 in the readings taken,
+    where wiped in the fog gave about 1.1:1, under the 4.5:1 rule); the defaults are the
+    study's; and the light follows GNOME's own sunrise and sunset when it has worked
+    them out, else a sunrise at 6:45 and a sunset at 18:45, the study's fixed hours
+    (research, "Rain: the time of day"). Setting them yourself waits for preferences.
 11. **The Rain's drops (2026-12-19):** rain spatters on the glass, spreads a little,
     merges with drops already there and pulls back into itself; clinging drops are
     uneven in size and shape; past a size threshold a drop's chance of running down
@@ -270,9 +273,9 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
     smudges are drawn by one actor a monitor, under the drops: an actor each ran out of
     time at 400 a monitor. Measured on two 4K screens with those settings: 30 frames a
     second on every screen (research, "Trails and smudges as one actor"). The budgets,
-    per monitor: 375 drops, 20 of them running, 800 trail pieces and smudges. Still
-    open: the Clock as a font or wiped in the fog, and where the time of day's light
-    comes from.
+    per monitor: 375 drops, 20 of them running, 800 trail pieces and smudges.
+    The Rain starts on dry glass each time (owner, 2026-12-21): simulating a minute of
+    rain first would freeze the desktop for about a second and a half.
 12. **Performance target (owner, 2026-12-19):** every saver is measured against two
     side-by-side 4K screens on reasonable hardware. Figures from the nested window
     (1280×800) are a first check only.

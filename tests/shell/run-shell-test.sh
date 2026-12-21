@@ -74,6 +74,12 @@ if grep -E 'JS ERROR|JS WARNING|CRITICAL' "$log" | grep -qi 'electric'; then
     grep -E 'JS ERROR|JS WARNING|CRITICAL' "$log" | grep -i 'electric'
     status=1
 fi
+# An exception's own line doesn't name its file; the stack under it does.
+if grep -E -A 12 'JS ERROR|JS WARNING' "$log" | grep -q '@file://.*electric-dreams@'; then
+    echo "FAIL: Shell's log has a JavaScript error from Electric Dreams:"
+    grep -E -A 12 'JS ERROR|JS WARNING' "$log" | grep -B 12 '@file://.*electric-dreams@'
+    status=1
+fi
 # Cogl's own warnings when a shader fails (mutter cogl-pipeline-*-glsl.c, 50.0 and
 # 51.0). They don't name the extension, so any of them fails the run.
 if grep -qE 'Shader compilation failed|Failed to (link|compile) GLSL program' "$log"; then

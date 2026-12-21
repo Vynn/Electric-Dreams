@@ -423,6 +423,68 @@ Analysis:
 
 Not verified yet: any of this on a GNOME 51 desktop.
 
+### The module itself, and hitches (2026-12-21)
+
+The Rain module, with the Clock over it, ran for 90 seconds on the owner's two 4K screens
+(GNOME 50.1, with the mirrored output). It drew more often than it needed to, and hitched:
+
+| Seconds from the start | Frames drawn a second, by view | Longest gap | Frame clock (of 120) |
+| --- | --- | --- | --- |
+| 0 to 10 | 53.0, 37.7, 37.3 | 126 ms | 102.3 |
+| 10 to 50 | 62.1, 45.3, 42.0 | 89 ms | 102.1 |
+| 60 to 90 | 52.9, 39.4, 48.9 | 111 ms | 97.7 |
+
+Looked into in a headless session with two virtual 4K monitors at 120 Hz, on the same
+computer. Two causes, both measured there:
+
+- **Copies stepping at different moments.** A drop near a seam reaches into the next
+  monitor's area, so moving it makes Clutter draw that monitor again. In the spike one
+  handler had moved everything at once; in the module each copy, and the Clock, took its
+  own steps. Now everything with the same frame rate steps together
+  (`context/frame.js`): 31.0 and 31.3 frames a second, from 60.3 and 31.2.
+- **Garbage collection.** GNOME Shell stops for a full JavaScript collection about every
+  10 seconds, also with nothing of the extension's running (GJS schedules one 10 seconds
+  after any wrapped object loses its last other reference: `ObjectInstance::toggle_down`,
+  `gi/object.cpp`, GJS 1.88 and 1.90). With the Aurora that was a stall of about 20 ms;
+  with the Rain about 55, from the lists and objects it made anew each step. Reusing
+  them brought it to 38 to 47. Part of the rest is JavaScript running slowly for the
+  first step after a collection.
+
+A first guess, that the saver's own timelines set off the collections, was wrong: they
+come just the same without them.
+
+After these changes, on the owner's two 4K screens again (the same day):
+
+| Seconds from the start | Frames drawn a second, by view | Longest gap | Gaps over 50 ms | JavaScript a step | Frame clock (of 120) |
+| --- | --- | --- | --- | --- | --- |
+| 0 to 10 | 31.1, 30.1, 29.6 | 153 ms | 1 on each view | 1.87 ms | 116.5 |
+| 10 to 50 | 30.0, 30.0, 30.0 | 47 ms | 0 | 3.10 ms | 115.5 |
+| 60 to 90 | 30.0, 30.0, 30.0 | 43 ms | 0 | 3.93 ms | 92.7 |
+
+The one long gap comes in the first 10 seconds. In the headless runs it was in the first
+0.2 seconds, as the scene starts, when the saver is still fading in from black.
+
+## Rain: the time of day (2026-12-21)
+
+The Rain's light follows the time of day. Documented, checked in gnome-settings-daemon's
+sources at 50.0 and 51.0 (GNOME's GitHub mirror). On the owner's GNOME 50.1 desktop the
+service answers as described, with both times unknown (2026-12-21):
+
+- **GNOME publishes today's sunrise and sunset**, in hours from midnight, as the
+  properties `Sunrise` and `Sunset` of `org.gnome.SettingsDaemon.Color` on the session
+  bus, at `/org/gnome/SettingsDaemon/Color` (`plugins/color/gsd-color-manager.c:49-50`).
+  They are only times: reading them gives away no location and uses no network.
+- **They are often missing.** GNOME works them out when Location Services finds a
+  location, or when Night Light is on, follows the sun, and has a location from earlier
+  (`update_cached_sunrise_sunset`, `night_light_recheck` and `on_location_notify` in
+  `plugins/color/gsd-night-light.c`). Until then both are -1.
+- GNOME Shell's own description of that interface leaves the two properties out
+  (`data/dbus-interfaces/org.gnome.SettingsDaemon.Color.xml`), so they are read by name.
+
+Decision (owner, 2026-12-21): GNOME's times when it has them, else the study's fixed
+hours, which amount to a sunrise at 6:45 and a sunset at 18:45. Turned down: fixed hours
+for everyone, and working the times out from the time zone's main city.
+
 ## Sources
 
 - Review guidelines: https://gjs.guide/extensions/review-guidelines/review-guidelines.html

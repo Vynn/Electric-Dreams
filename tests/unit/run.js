@@ -13,6 +13,7 @@ import {tests} from './harness.js';
 import './core.test.js';
 import './scene.test.js';
 import './modules.test.js';
+import './rain.test.js';
 
 let failed = 0;
 for (const {name, fn} of tests) {

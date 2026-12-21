@@ -1,29 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Throwaway: writes the rain spike's drop shapes as PNG images, for St to show as each
-// drop actor's background image. Run with plain gjs (not inside Shell):
-//   gjs -m spikes/rain/make-shapes.js <folder>
-// install.sh and run.sh run it. Writes drop-0.png to drop-7.png (irregular clinging
-// drops) and drop-8.png (a running drop), 128 pixels square, white, the alpha being the
-// water's depth: a dome from DEPTH at the drop's edge to 1 in its middle, with a short
-// skirt outside the edge that lets close drops reach for each other. And sheet.png, every
-// trail piece and spot in blue, 8 to a row, for drawing them all as one actor: 32 upright
-// trail pieces (8 ratios of top width to bottom width, each with its ends soft or hard),
-// then 64 spots (each clinging shape, already turned 8 ways). The same shapes, in the same
-// order, as makeAtlas() in design/rain.html, with a fixed seed and the owner's trail
-// softness and taper.
+// Works out the Rain's images (extension/modules/rain/images/), the same every time, from
+// a fixed seed: tools/make-rain-images.js writes them, and a unit test checks that the
+// ones in the repository are these. Plain JavaScript.
+//
+// drop-0.png to drop-7.png are the clinging drops, irregular, and drop-8.png a running
+// drop: 128 pixels square, white, the alpha being the water's depth. That's a dome from
+// DEPTH at the drop's edge to 1 in its middle, with a short skirt outside the edge that
+// lets close drops reach for each other. sheet.png has every trail piece and spot in
+// blue, 8 to a row: 32 upright trail pieces (8 ratios of top width to bottom width, each
+// with its ends soft or hard), then 64 spots (each clinging shape, already turned 8
+// ways). The shapes and their order are makeAtlas()'s in design/rain.html, with the
+// Rain's own trail softness and taper.
 
-import GdkPixbuf from 'gi://GdkPixbuf';
-import GLib from 'gi://GLib';
+import {SHAPES, TAPERS, TURNS} from '../extension/modules/rain/drops.js';
+import {SETTINGS} from '../extension/modules/rain/settings.js';
 
 const CELL = 128;
-const SHAPES = 8;
 const DEPTH = 0.42;   // ED_DEPTH in the shader
 const EDGE = 0.5;     // a clinging drop's edge, in half-cells
-const TAPERS = 8;     // trail pieces: ratios of top width to bottom width
-const TRAIL_SOFT = 0.75;    // "Edge softness" and "Older end, as wide as": the owner's
-const TRAIL_TAPER = 0.3;    // third tuning, 2026-12-21
-const TURNS = 8;      // the turns each spot comes in
+const {trailSoft: TRAIL_SOFT, trailTaper: TRAIL_TAPER} = SETTINGS;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -55,13 +51,6 @@ function lobesOf(i, rand) {
     }
     return lobes;
 }
-
-const folder = ARGV[0];
-if (!folder) {
-    printerr('usage: gjs -m make-shapes.js <folder>');
-    imports.system.exit(1);
-}
-GLib.mkdir_with_parents(folder, 0o755);
 
 const smooth = u => u * u * (3 - 2 * u);
 const rand = rng(20261220);
@@ -102,24 +91,28 @@ function spot(n, x, y) {
     return smooth(clamp((0.04 - sd) / (0.04 + 0.4 * EDGE * TRAIL_SOFT), 0, 1));
 }
 
-// Writes cells, `columns` to a row, in one colour, their alpha from alphaOf(cell, x, y),
-// x and y from -1 to 1 across the cell.
-function write(name, cells, columns, [r, g, b], alphaOf) {
-    const w = columns * CELL, h = Math.ceil(cells / columns) * CELL;
-    const data = new Uint8Array(w * h * 4);
+// Cells, `columns` to a row, in one colour, their alpha from alphaOf(cell, x, y), x and y
+// from -1 to 1 across the cell.
+function image(name, cells, columns, [r, g, b], alphaOf) {
+    const width = columns * CELL, height = Math.ceil(cells / columns) * CELL;
+    const data = new Uint8Array(width * height * 4);
     for (let i = 0; i < cells; i++) {
         const cx = i % columns * CELL, cy = Math.floor(i / columns) * CELL;
         for (let py = 0; py < CELL; py++) {
             for (let px = 0; px < CELL; px++) {
                 const a = alphaOf(i, (px + 0.5) / CELL * 2 - 1, (py + 0.5) / CELL * 2 - 1);
-                data.set([r, g, b, Math.round(clamp(a, 0, 1) * 255)], ((cy + py) * w + cx + px) * 4);
+                data.set([r, g, b, Math.round(clamp(a, 0, 1) * 255)], ((cy + py) * width + cx + px) * 4);
             }
         }
     }
-    const pixbuf = GdkPixbuf.Pixbuf.new_from_bytes(new GLib.Bytes(data), GdkPixbuf.Colorspace.RGB, true, 8, w, h, w * 4);
-    pixbuf.savev(GLib.build_filenamev([folder, name]), 'png', [], []);
+    return {name, width, height, data};
 }
-shapes.forEach((lobes, i) => write(`drop-${i}.png`, 1, 1, [255, 255, 255], (_, x, y) => drop(lobes, x, y)));
-write('sheet.png', 4 * TAPERS + SHAPES * TURNS, 8, [0, 0, 255],
-    (i, x, y) => i < 4 * TAPERS ? trail(i, x, y) : spot(i - 4 * TAPERS, x, y));
-print(`Drop shapes written to ${folder}`);
+
+/** @returns {object[]} {name, width, height, data}: data is RGBA, 8 bits each */
+export function rainImages() {
+    return [
+        ...shapes.map((lobes, i) => image(`drop-${i}.png`, 1, 1, [255, 255, 255], (_, x, y) => drop(lobes, x, y))),
+        image('sheet.png', 4 * TAPERS + SHAPES * TURNS, 8, [0, 0, 255],
+            (i, x, y) => i < 4 * TAPERS ? trail(i, x, y) : spot(i - 4 * TAPERS, x, y)),
+    ];
+}

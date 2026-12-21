@@ -16,6 +16,17 @@ second monitor added and removed (2026-12-19).
     no monitor shows it.
   - It starts on the primary monitor.
   - One picture per monitor stays as a mode, for preferences later.
+- Rain, a second background: a private garden, out of focus, behind a wet window.
+  - The glass starts dry. Rain spatters on it, gathers and runs down, clearing trails
+    through the fog that slowly fog over again. It comes in gusts, over a few minutes.
+  - The light follows the time of day: dawn, an overcast day, dusk and a moonlit night,
+    by GNOME's own sunrise and sunset when it knows them. Otherwise the sun rises at
+    6:45 and sets at 18:45.
+  - One rain falls across all your monitors, and the Clock takes its tint from the
+    garden.
+  - It needs hardware-accelerated graphics. Without them, only the Aurora shows.
+- The background alternates each time the saver starts: the Aurora, then the Rain. If one
+  can't start, the other shows.
 - After a monitor is added or removed, the picture re-forms on the new layout and fades
   back in: 1.2 s, or 2.4 s with reduced motion.
 - Inside:
@@ -34,12 +45,13 @@ second monitor added and removed (2026-12-19).
     - The rain comes in gusts, over a few minutes.
     - Runners veer a little toward a drop they take in. The biggest drops grow longer,
       not wider.
-  - A throwaway spike, `spikes/rain/`, that measures the Rain as the extension would
-    draw it, in a nested window or in your own session.
-    - It runs the study's own shader and simulation.
-    - One actor a monitor draws all the trails and smudges. On two 4K screens that keeps
-      30 frames a second, even in the hardest gust.
-    - Installing it again no longer starts it by itself at the next login.
+  - A throwaway spike, `spikes/rain/`, that measures the Rain on your real monitors or in
+    a nested window. Installing it again no longer starts it by itself at the next login.
+  - Unit tests for the Rain: its budgets, its light, and that the design study still has
+    the same shader, settings and drops. The images it uses are checked against the tool
+    that makes them, `tools/make-rain-images.js`.
+  - CI: the smoke test accepts the Rain as the second background where graphics are
+    accelerated, and draws the Rain once on its own on both GNOME versions.
   - The plan sets the performance target: two side-by-side 4K screens.
   - `tools/nested.sh` explains how to try spanning: add monitors from the nested
     window's menu (Monitors → Add monitor).

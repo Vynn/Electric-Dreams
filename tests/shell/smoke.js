@@ -7,9 +7,12 @@
 // Checks, in order: the saver appears after the idle delay, with the Aurora background
 // and the Clock face on every monitor; a second monitor of another size, added while it
 // shows, gets both layers too, and the picture fades back in; removing that monitor
-// leaves one again; activity closes it; disabling the extension while it shows tears
-// everything down; enabling it again works. run-shell-test.sh also fails the run if a
-// shader fails to compile.
+// leaves one again; activity closes it; the next time it shows, the background is the
+// Rain, or the Aurora again where drawing isn't hardware-accelerated, as in CI; disabling
+// the extension while it shows tears everything down; enabling it again works, from the
+// Aurora. run-shell-test.sh also fails the run if a shader fails to compile.
+// Last, since the saver leaves the Rain out in CI: the extension's own Rain module, run by
+// its own scene on a small actor, so its shader and its drawing run on 50.1 and 51.0.
 // The second monitor is Mutter's test monitor (MetaTest.TestMonitor, from Mutter's test
 // library), as GNOME Shell's own tests/shell/multiMonitor.js adds one; the same in
 // 50.1 and 51.0. The headless session starts with one 1280x720 monitor.
@@ -21,6 +24,7 @@
 
 import Gio from 'gi://Gio';
 import MetaTest from 'gi://MetaTest';
+import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as Scripting from 'resource:///org/gnome/shell/ui/scripting.js';
@@ -53,8 +57,8 @@ function slotOpacities() {
     return overlay.get_children().flatMap(monitor => monitor.get_children().map(slot => slot.opacity));
 }
 
-const bothLayers = layers => layers.every(names =>
-    names.length === 2 && names[0] === 'electric-dreams-aurora' && names[1] === 'electric-dreams-clock');
+const bothLayers = (layers, background) => layers.every(names =>
+    names.length === 2 && names[0] === `electric-dreams-${background}` && names[1] === 'electric-dreams-clock');
 
 // Resolves after the next 'monitors-changed', once every handler (the overlay's too) ran.
 function monitorsChanged() {
@@ -102,6 +106,48 @@ function resetIdletime() {
     });
 }
 
+// Runs the extension's Rain on a small actor for a while, and checks that it rains.
+async function drawRain(extension) {
+    const load = path => import(`${extension.dir.get_uri()}/${path}`);
+    const {Registry} = await load('lib/registry.js');
+    const {Scene} = await load('lib/scene.js');
+    const {Timebase} = await load('lib/timebase.js');
+    const {createHost} = await load('lib/host.js');
+    const {default: rain} = await load('modules/rain/module.js');
+
+    const [width, height] = [480, 270];
+    const actor = new St.Widget({name: 'smoke-rain', width, height});
+    Main.layoutManager.uiGroup.add_child(actor);
+    const registry = new Registry();
+    registry.register(rain);
+    const host = createHost();
+    const errors = [];
+    const scene = new Scene({
+        registry, host,
+        timebase: new Timebase({now: () => host.now(), seed: 1}),
+        motion: {reduced: false, speed: 1},
+        layers: [{kind: 'background', ids: ['rain'], cycleSeconds: 0}],
+        onError: (id, e) => errors.push(`${id}: ${e.message}\n${e.stack}`),
+    });
+    scene.setSurfaces([{actor, x: 0, y: 0, width, height, monitor: 0, primary: true}]);
+    scene.start();
+    check(`the Rain starts: ${errors.join()}`, scene.tracks[0].current === 'rain');
+
+    // Slot, module layer, water layer, then the trails' actor and the drops' (water.js).
+    const [water] = actor.get_first_child().get_first_child().get_children();
+    const [, drops] = water.get_children();
+    const falling = () => drops.get_children().filter(a => a.visible).length;
+    check('it starts on dry glass', falling() === 0);
+    await waitFor('drops on the glass', () => falling() > 50, 30);
+    console.log(`smoke: ${falling()} drops on the glass`);
+    // Long enough for spots and streaks to be drawn as well.
+    await Scripting.sleep(5000);
+
+    scene.destroy();
+    check('it leaves nothing on its actor', actor.get_n_children() === 0);
+    actor.destroy();
+}
+
 export async function run() {
     await Scripting.waitLeisure();
 
@@ -114,7 +160,7 @@ export async function run() {
     await waitFor('the saver to show', overlayShowing, SHOW_TIMEOUT);
     const layers = moduleLayers();
     console.log(`smoke: layers on each monitor: ${JSON.stringify(layers)}`);
-    check('Aurora and Clock on every monitor', layers.length > 0 && bothLayers(layers));
+    check('Aurora and Clock on every monitor', layers.length > 0 && bothLayers(layers, 'aurora'));
     // Long enough for the shader to draw and the clock to tick a few times.
     await Scripting.sleep(3000);
 
@@ -125,7 +171,7 @@ export async function run() {
     check('the saver still shows after a monitor is added', overlayShowing());
     const two = moduleLayers();
     console.log(`smoke: layers on each monitor: ${JSON.stringify(two)}`);
-    check('Aurora and Clock on both monitors', two.length === 2 && bothLayers(two));
+    check('Aurora and Clock on both monitors', two.length === 2 && bothLayers(two, 'aurora'));
     check('the picture fades back in', slotOpacities().some(o => o < 255));
     // The fade is 1.2 s; 2.4 s with reduced motion.
     await Scripting.sleep(3000);
@@ -138,7 +184,7 @@ export async function run() {
     check('the saver still shows after the monitor is removed', overlayShowing());
     const back = moduleLayers();
     console.log(`smoke: layers on each monitor: ${JSON.stringify(back)}`);
-    check('Aurora and Clock on the one monitor left', back.length === 1 && bothLayers(back));
+    check('Aurora and Clock on the one monitor left', back.length === 1 && bothLayers(back, 'aurora'));
     await Scripting.sleep(1000);
 
     console.log('smoke: simulating activity');
@@ -147,14 +193,22 @@ export async function run() {
 
     console.log('smoke: disabling while the saver shows');
     await waitFor('the saver to show again', overlayShowing, SHOW_TIMEOUT);
+    const next = global.backend.is_rendering_hardware_accelerated() ? 'rain' : 'aurora';
+    const again = moduleLayers();
+    console.log(`smoke: layers on each monitor: ${JSON.stringify(again)}`);
+    check(`${next} and Clock the second time`, bothLayers(again, next));
     Main.extensionManager.disableExtension(UUID);
     await waitFor('the saver to be gone after disable', () => !overlayShowing(), CLOSE_TIMEOUT);
 
     console.log('smoke: enabling again');
     Main.extensionManager.enableExtension(UUID);
     await waitFor('the saver to show after enable', overlayShowing, SHOW_TIMEOUT);
+    check('from the Aurora again', bothLayers(moduleLayers(), 'aurora'));
     Main.extensionManager.disableExtension(UUID);
     await waitFor('the saver to be gone at the end', () => !overlayShowing(), CLOSE_TIMEOUT);
+
+    console.log('smoke: the Rain on its own');
+    await drawRain(extension);
 
     console.log('smoke: passed');
 }

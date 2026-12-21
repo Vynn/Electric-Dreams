@@ -81,15 +81,15 @@ monitors' copies share their frame times.
       drifts where no monitor shows it
 - [ ] After a monitor is added or removed, the picture re-forms and fades back in
       (passes in CI; not yet seen by eye)
-- [ ] Design study: rain on a window
-- [ ] Rain background: drops running down glass, across all monitors like the Aurora,
+- [x] Design study: rain on a window
+- [x] Rain background: drops running down glass, across all monitors like the Aurora,
       with an accent colour for the Clock's tint
-- [ ] The background alternates each time the saver starts: the Aurora, then the Rain.
+- [x] The background alternates each time the saver starts: the Aurora, then the Rain.
       Choosing one waits for preferences (milestone 8), rotating during a run for
       milestone 6
 - [x] CI: a second monitor of a different size, added and removed while the saver
       shows, on GNOME 50.1 and 51.0
-- [ ] CI: the smoke test accepts either background
+- [ ] CI: the smoke test accepts either background (written; not yet run on GitHub)
 
 ## Milestone 5: Hand-over, 0.5.0 (not released)
 

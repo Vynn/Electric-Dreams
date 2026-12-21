@@ -21,6 +21,8 @@ extension/                    what gets packed and installed
     scene.js                  the layers (background, face) on every monitor     *
     track.js                  one layer: shows a module, cross-fades, cycles     *
     registry.js               the modules, each a background or a face           *
+    lineup.js                 what each layer shows this time: alternates, and leaves
+                              out what the computer can't run                    *
     context.js, context/      a module's context; one helper per file            *
     timebase.js               shared start time and seed, the virtual canvas     *
     theme.js                  values shared between layers (the accent colour)   *
@@ -30,16 +32,20 @@ extension/                    what gets packed and installed
   modules/
     index.js                  every module, and what the scene shows
     aurora/                   background: module.js; shader.js, palettes.js, field.js *
+    rain/                     background: module.js, water.js (drawing), images/;
+                              drops.js (the simulation), light.js, shader.js,
+                              settings.js                                        *
     clock/                    face: module.js; logic.js *
 tests/unit/                   unit tests for the files marked *, plain gjs
 tests/shell/                  headless Shell smoke test (not shipped)
   smoke.js                    automation script run inside Shell
   run-shell-test.sh           CI wrapper (installs packages: CI only)
 tools/                        pack, install, uninstall, nested session, version and
-                              rules checks
+                              rules checks; make-rain-images.js, with rain-images.js,
+                              writes the Rain's images
 design/                       design studies: standalone HTML, open in a browser
 spikes/                       throwaway experiments that answer a question (not shipped)
-  rain/                       the Rain's drops as actors (plan decision 11)
+  rain/                       measures the Rain on real monitors (plan decision 12)
 package.json, package-lock.json, .npmrc, eslint.config.js   ESLint (development only)
 .github/workflows/ci.yml      GitHub checks
 docs/plan/                    approved plans: the extension, and GitHub CI
@@ -116,26 +122,26 @@ A spike is throwaway code that answers one question before a design is settled. 
 lives in `spikes/`, follows the same lint and rules check as the extension, and is
 never packed into it. Its results go into the research notes.
 
-The rain spike (`spikes/rain/`) runs the rain study's glass shader and simulation as
-the module would (plan decisions 11 and 12), and measures it: one actor a drop, and one
-a monitor for all the trail pieces and smudges. `bench.js` is shared by its two runners.
-The scripts below first run two helpers with plain `gjs`: `make-study.js` takes the
-shader and the simulation from `design/rain.html`, so the spike always runs the study's
-own code, and `make-shapes.js` writes the images.
+The rain spike (`spikes/rain/`) measures the extension's own Rain, with the Clock over it,
+on every monitor: frames drawn a second and the longest gap on each, and the time its
+JavaScript takes (plan decision 12). `bench.js` is shared by its two runners. It covers the
+first 10 seconds, as the glass fills, then 10 to 50, then 60 to 90, when as many trails
+fade as are made. (Until 2026-12-21 it ran the design study's code; the results are in the
+research notes.)
 
-- **In a window:** `spikes/rain/run.sh` runs `spike.js` in a nested Shell (needs
-  `mutter-dev-bin`) for about 45 seconds, in three stages: as tuned, the hardest gust,
-  and that filled to the cap of 800 pieces. It ends by itself. `SPIKE_STAGES=tuned,full`
-  before it runs only the stages named. Shell's output is also saved to
-  `build/tmp/spike.log`, and a screenshot of each stage to `build/tmp/spike-<stage>.png`.
-- **In your own session, on your real monitors:** `spikes/rain/install.sh` installs it
-  as its own throwaway extension (`electric-dreams-rain-spike@vynn.github.io`; Electric
-  Dreams itself isn't touched). Log out and back in, then enable it: 5 seconds later it
-  covers every monitor for about 75 seconds, and any key or click stops it. Then run
-  `spikes/rain/uninstall.sh`, or it runs again at your next login. Both scripts also
-  take the spike off Shell's list of enabled extensions (`forget.js`), so a new install
-  doesn't start until you enable it. The results are the `spike:` lines in Shell's log.
-  These scripts write outside the project, so you run them yourself.
+- **In a window:** `spikes/rain/run.sh` packs the extension and runs `spike.js` in a nested
+  Shell with it (needs `mutter-dev-bin`) for about a minute and a half. It ends by itself;
+  `SPIKE_UNTIL=10 spikes/rain/run.sh` ends it sooner. Shell's output is also saved to
+  `build/tmp/spike.log`, and screenshots to `build/tmp/spike-<name>.png`.
+- **In your own session, on your real monitors:** first install Electric Dreams there
+  (`tools/install-dev.sh`), since that's what it measures. `spikes/rain/install.sh` then
+  installs the spike as its own throwaway extension
+  (`electric-dreams-rain-spike@vynn.github.io`). Log out and back in, then enable it: 5
+  seconds later it covers every monitor for about 90 seconds, and any key or click stops
+  it. Then run `spikes/rain/uninstall.sh`, or it runs again at your next login. Both
+  scripts also take the spike off Shell's list of enabled extensions (`forget.js`), so a
+  new install doesn't start until you enable it. The results are the `spike:` lines in
+  Shell's log. These scripts write outside the project, so you run them yourself.
 
 ## Logs
 
@@ -155,7 +161,10 @@ A nested session prints to the terminal it was started from.
   with `gnome-shell-test-tool --headless --extension`: the saver must appear after the
   idle delay with both layers (the Aurora and the Clock) on each monitor, close on
   activity, tear down when the extension is disabled while it shows, and work again
-  after re-enabling. It doesn't check the mouse pointer: headless Shell starts with it
+  after re-enabling. The second time it shows, the background must be the Rain, or the
+  Aurora again where drawing isn't hardware-accelerated, as in CI. So that the Rain's
+  shader and drawing still run on both versions there, the test ends by running the
+  extension's Rain module by itself on a small actor. It doesn't check the mouse pointer: headless Shell starts with it
   hidden, so only the manual tests can show that the saver hides it. Activity is
   simulated by resetting Mutter's idle time over D-Bus, which Mutter only allows when
   `MUTTER_DEBUG_RESET_IDLETIME` is set. The run fails on any `JS ERROR`, `JS WARNING` or
@@ -167,9 +176,18 @@ A nested session prints to the terminal it was started from.
   yet.
 - **Unit tests, any time:** `gjs -m tests/unit/run.js`. Covers the files marked * in the
   layout, with a fake host (`tests/unit/fake-host.js`) whose clock the tests move by
-  hand, so nothing waits and nothing depends on timing. One test reads the design study
-  to check it still runs the same shader as `modules/aurora/shader.js`. CI runs it in
-  an `ubuntu:26.04` container.
+  hand, so nothing waits and nothing depends on timing. Some tests read the design
+  studies, to check they still match: the Aurora's shader, and the Rain's shader,
+  settings, light and simulation, which are run side by side from the same random
+  numbers. Another makes the Rain's images again and compares them pixel by pixel (it
+  needs `gir1.2-gdkpixbuf-2.0`). CI runs them in an `ubuntu:26.04` container.
+- **The Rain's images:** after a change to `tools/rain-images.js`, or to the trails'
+  softness or taper in `modules/rain/settings.js`, write them again, look at them, and
+  commit them with the change:
+
+  ```bash
+  gjs -m tools/make-rain-images.js
+  ```
 - **Rules check:** `tools/check-rules.sh`. SPDX lines, no Gtk/Gdk/Adw inside Shell, no
   Shell libraries in `prefs.js`, the * files free of Shell imports, no private Shell
   API on `Main` or `global`, and every JavaScript file parses. CI runs it with the unit
@@ -229,10 +247,11 @@ other object, watch and signal belongs to the Saver, so tear-down is one call.
    monitors), the largest area the monitors fully cover (`largestCovered` in
    `timebase.js`), the primary monitor and its own place in the canvas; the copies
    share the start time and seed, and one `shared` object per module, so their parts
-   line up. They also share their frame times (`context/frame.js`): each monitor has
-   its own frames, and whichever copy's frame comes first once a step has passed sets
-   the time that every copy draws next, so the halves at a seam show the same moment,
-   up to one refresh apart. A module that can't span is shown per monitor.
+   line up. Everything that draws at the same rate steps together
+   (`context/frame.js`): whichever monitor's frame comes first once a step has passed
+   runs every copy of every module, so the halves at a seam show the same moment, up to
+   one refresh apart, and each monitor draws once a step. A module that can't span is
+   shown per monitor.
 6. **Aurora** (background): a `St.Widget` with a shader effect from `compat.js`. Thirty
    times a second, JavaScript works out the colours (blending slowly through four
    themes) and where the five blobs are, and sets them as uniforms. Spanning, the blobs
@@ -247,9 +266,29 @@ other object, watch and signal belongs to the Saver, so tear-down is one call.
    out once and shared by every copy; and on every frame the digit slides, the
    hairline and the colon are worked out from the wall clock and the shared time,
    rather than run as animations of their own. It draws 30 times a second, 60 while
-   digits slide, and reads the wall clock once for each shared frame time. It takes its tint from the background's
+   digits slide, and reads the wall clock once for each step. It takes its tint from the background's
    accent and follows GNOME's 12/24-hour setting.
-8. **Reduced motion:** `motion.js` reads GNOME's reduced-motion and animation settings
+8. **Rain** (background): a garden behind a wet window, in four parts.
+   - `drops.js` simulates the rain in plain JavaScript, about 30 steps a second, in units
+     where the primary monitor is 800 high. When the picture spans, one simulation, made
+     by the first copy, covers every monitor; each copy asks it for the shared frame time,
+     and it steps once. It starts on dry glass.
+   - `water.js` draws one monitor's part into a hidden water layer: an actor a drop,
+     kept and hidden when not in use, and one actor for all the trails and smudges,
+     which paints a rectangle for each from one image.
+   - `shader.js` turns that layer into the picture: the garden worked out for every pixel,
+     fog, and each drop as a small lens.
+   - `light.js` has the light for the time of day, between today's sunrise and sunset.
+     `ctx.sun()` asks GNOME for them (Night Light's service, by D-Bus) without waiting,
+     and gives 6:45 and 18:45 when GNOME doesn't know.
+   Its settings, in `settings.js`, are the design study's defaults. It shares the colour of
+   leaves in the light as the Clock's accent.
+9. **Which background:** the Saver counts how many times it has shown, and `lineup.js`
+   starts one further along the list each time: the Aurora, then the Rain. It leaves out a
+   module whose `needs` the computer lacks; the Rain needs hardware-accelerated drawing. If
+   a module fails to start, the track shows the next one. The count is kept in memory, so
+   it starts from the Aurora when the extension is enabled.
+10. **Reduced motion:** `motion.js` reads GNOME's reduced-motion and animation settings
    each time the saver shows. Either one makes modules move at 0.4 speed with
    twice-as-long fades; nothing stops. Eases pass `animationRequired`, because Shell's
    `ease()` otherwise jumps to the end when animations are off.
@@ -304,6 +343,13 @@ noted.
 | GSettings `org.gnome.desktop.a11y.interface reduced-motion` (`'no-preference'`, `'reduce'`), `org.gnome.desktop.interface enable-animations` and `clock-format` (2026-12-18) | `motion.js`, `clock/module.js` | gsettings-desktop-schemas `schemas/*.gschema.xml.in`, `headers/gdesktop-enums.h` at 50.0 and 51.0 | yes | yes |
 | Mutter `ResetIdletime` over D-Bus, only with `MUTTER_DEBUG_RESET_IDLETIME` | `tests/shell/smoke.js` | mutter `src/backends/meta-idle-manager.c` (51 only); the object path `/org/gnome/Mutter/IdleMonitor/Core` is not checked in source. Both work in CI on 50.1 and 51.0 (2026-12-17) | ran | yes |
 
+| `global.backend.is_rendering_hardware_accelerated()` (2026-12-19) | `host.js` | mutter `src/meta/meta-backend.h`; gnome-shell `js/ui/main.js` | yes | yes |
+| `Sunrise` and `Sunset` of `org.gnome.SettingsDaemon.Color`, in hours, -1 when unknown (2026-12-21) | `host.js` | gnome-settings-daemon `plugins/color/gsd-color-manager.c`, `gsd-night-light.c` | yes | yes |
+| An actor painting itself: `vfunc_paint_node`, `Clutter.TextureNode.new`, `add_texture_rectangle`, `add_child`, `Clutter.ScalingFilter.LINEAR`, `Clutter.ActorBox.init`. Not `add_texture_rectangles`, whose introspection gives the wrong length (2026-12-21) | `rain/water.js` | mutter `clutter/clutter/clutter-paint-node.h` and `.c`, `clutter-paint-nodes.c`, `clutter-actor.h`, `clutter-types.h`, `clutter-enums.h` | yes | yes |
+| `Cogl.Texture2D.new_from_data`, which multiplies colours by alpha itself; `Cogl.PixelFormat.RGBA_8888`; `Cogl.Color`; the Cogl context from `global.stage.context.get_backend()` (2026-12-21) | `rain/water.js` | mutter `cogl/cogl/cogl-texture-2d.h`, `cogl-texture.c`, `cogl-pixel-format.h`, `cogl-color.h`; gnome-shell `js/ui/screenshot.js`, `background.js` | yes | yes |
+| Actor `set_translation`, which only redraws, `set_scale`, `rotation-angle-z`, turned before scaled; `set_no_layout`; `clip-to-allocation` also bounds what an effect on the actor covers (2026-12-21) | `rain/water.js` | mutter `clutter/clutter/clutter-actor.h` and `.c`; gnome-shell `js/ui/layout.js` | yes | yes |
+| St `background-image` from a file URI, `background-size: contain`; `GdkPixbuf` in Shell's own process, as Shell's `notificationDaemon.js` imports it (2026-12-21) | `rain/water.js` | gnome-shell `src/st/st-theme.c`, `st-theme-node.c`, `js/ui/notificationDaemon.js` | yes | yes |
+
 n/c: not checked. ran: not checked in source, but works in practice. gone: removed in
 that version. old API: present, but not the one used. The gnome-session XML was read on
 its main branch, not a release tag.
@@ -313,14 +359,15 @@ its main branch, not a release tag.
 | Part | How far it's verified |
 | --- | --- |
 | Extension (milestone 2) | Packs into a zip with every file; the schema compiles with `--strict`; every JavaScript file parses under GJS 1.88. Ran in a nested GNOME Shell 50.1 session on 2026-12-16: the saver showed after the idle delay and closed on input, three times, checked by eye by the owner; no JS errors or warnings in the log. Pointer hiding, added afterwards, checked the same way: the pointer is hidden while the saver shows. In the real session on GNOME 50.1 (2026-12-17, owner): shows after the 3-minute default on every monitor section, edge to edge, including a mirrored output, and closes on a key press and on mouse movement, with no Electric Dreams lines in the Shell log. It stays off while a video plays in a Firefox window (the app's idle inhibitor holds the idle watch, as Mutter's source says). While it shows, its own inhibitor keeps GNOME from blanking past GNOME's delay, and it releases the inhibitor on input (tests 7 and 8, checked with a 20-second log of `gnome-session-inhibit --list` and the lock state). A click alone closes it too. Disabling while it shows, re-enabling, locking and unlocking, and a display change on a mirrored output all behave as intended (tests 9 to 12), and a changed idle delay applies from the next idle period (test 13). Every milestone 2 manual test has passed once on GNOME 50.1. The CI smoke test passes on GNOME 50.1 and 51.0 in a headless session (2026-12-17): shows after the idle delay, closes on simulated activity, tears down when disabled while showing, works again after re-enabling, with no Electric Dreams errors in the log. CI can't test the idle inhibitor (no gnome-session in the container) or pointer hiding (a headless session starts with the pointer already hidden, seen in run 50201106907). Not yet tried on a GNOME 51 desktop. The `version-name` added for 0.2.0 is from the source; not yet seen in `gnome-extensions info` |
-| Core: registry, context and helpers, timebase, theme, track, scene | 52 unit tests pass under GJS 1.88 (2026-12-19), with a fake host: cleanup leaves nothing, cross-fades, cycling, hot-plug, a module failing on one monitor, layers in order, the shared theme; from milestone 4 also the display modes, the shared object, the covered area on the study's seven layouts and the fade after a hot-plug, and copies on monitors with frames 8 ms apart drawing the same moments. Runs inside Shell as part of the saver (below) |
+| Core: registry, context and helpers, timebase, theme, track, scene | Unit tests pass under GJS 1.88 (70 in all with the modules', 2026-12-21), with a fake host: cleanup leaves nothing, cross-fades, cycling, hot-plug, a module failing on one monitor, layers in order, the shared theme; from milestone 4 also the display modes, the shared object, the covered area on the study's seven layouts and the fade after a hot-plug, and copies on monitors with frames 8 ms apart drawing the same moments. Runs inside Shell as part of the saver (below) |
 | Aurora, Clock, `compat.js`, `host.js`, `motion.js`, wiring in `saver.js` and `overlay.js` (milestone 3) | Every API checked in the 50.0 and 51.0 sources (table above); every file parses; the modules' arithmetic is unit-tested; packs into the zip. Works in a nested and a real GNOME 50.1 session (owner, 2026-12-18): installs, enables, shows the Clock over the Aurora after the idle delay, looks as designed, and closes on input. The CI smoke test passes on GNOME 50.1 and 51.0 (run 50434062397, 2026-12-18): both layers show, no shader fails to compile or link, no Electric Dreams errors in the log, and it tears down and comes back when disabled and re-enabled while it shows. So the GNOME 51 shader path compiles and runs; what it draws there hasn't been seen (headless, software rendering), and it hasn't been tried on a GNOME 51 desktop. Not yet tested by hand: disabling while it shows, locking, hot-plug, the clock format and reduced-motion settings, CPU and GPU use (tests 9 to 12 and 17 to 22) |
 | Spanning (milestone 4): `scene.js`, `track.js`, `timebase.js`, `overlay.js`, the Aurora and the Clock | Built 2026-12-18. The arithmetic is unit-tested: the covered area, the spread field (the same as milestone 3 on one monitor up to 16:9), the Clock's drift plan, whole-pixel positions, slides and colon. Every file parses, lint is clean, and the new APIs are checked in the sources (table above). In a nested GNOME 50.1 session with three monitors added from the window's menu (owner, 2026-12-19): one picture across the three windows, as designed, and no errors in the log; monitors were added and removed in that session, but whether the saver was showing at the time wasn't noted. In the real session on GNOME 50.1 with two monitors (owner, 2026-12-19): tests 1 to 5, 14 to 16, 24 and 25 pass, with a very slight stutter along the seam while things move; 23 and 26 to 30 not yet run. With shared frame times, the fix for that stutter (2026-12-19), it is much better on the same desktop (owner), and the Shell journal has no Electric Dreams lines. In CI on 50.1 and 51.0 (run 50538379726, 2026-12-19): a second monitor of another size added while it shows gets both layers and the fade, and removing it leaves one monitor with both layers. The fade hasn't been seen by eye. The frame updates stopping with their actors when Shell exits (`host.js`, 2026-12-19) is from the source only, not yet tried (test 32). What only a real session can show is in tests 24 to 32 |
 | Lint and rules check | ESLint (GNOME's configuration) passes on the repository, and `tools/check-rules.sh` passes; each of its six rules fails as intended on a copy with one break each (2026-12-18). Both pass in CI since run 50434062397 (2026-12-18) |
 | Design study `design/clock-over-aurora.html` | Runs in a browser with no console errors (2026-12-18). Worst contrast over the shader with the chosen settings, two runs with different window sizes and random fields, each over one loop of the four themes: time 5.5:1 and 7.4:1; date at 85 % opacity 4.75:1 and 5.7:1, at 90 % (chosen) 6.2:1 (second run only). 36 points sampled under each line per step; thin strokes and anti-aliasing aren't modelled |
 | Design study `design/spanning.html` | Runs in a browser with no console errors (2026-12-18). Checked by eye in Claude's browser pane: all seven layouts, span and per-monitor modes, both field layouts, and unplugging a monitor with the fade. Its arithmetic is ported to the extension (`timebase.js`, `aurora/field.js`, `clock/logic.js`) and unit-tested there; its shader is the extension's, checked by a unit test |
 | Design study `design/rain.html` (third version, after the look pass) | The rain simulated drop by drop, one sprite a drop as the extension's actors will be, with trails and smudges, into a water layer that the glass shader turns into water over the garden worked out for every pixel (plan decision 11). Its defaults are the owner's third tuning (2026-12-21). Runs in a browser with no console errors at 30 frames a second, the simulation 0.3 to 0.9 ms a step (2026-12-21, Chromium in Claude's browser pane; all seven layouts). Trail pieces and smudges a monitor: about 420, at most 543 in 4 simulated minutes; in the hardest gust about 570, at most 648. The garden's faint vertical seams between tree trunks are gone in 24 gardens measured. Contrast with the defaults, one garden, 64 readings over the day, 45 % shade: the font Clock lowest 7.1:1 (time) and 6.4:1 (date); wiped in the fog 1.0:1 at the lowest, 1.1:1 typically. Earlier versions are in the history (362a51a for the first) |
-| Rain spike `spikes/rain/` | Throwaway; lint and the rules check pass (2026-12-21). `run.sh` runs in a nested GNOME 50.1 session and ends with status 0, leaving nothing of its own. The session extension ran in the owner's GNOME 50.1 session on two 4K screens between 2026-12-19 and 2026-12-21, each time taking down everything of its own; a key or click stopped it once, early, as it should. With the study as tuned, in its hardest gust and filled to 800 pieces: 30 frames a second on every screen. After the change to `install.sh` and `uninstall.sh`, a new install stayed off at login until enabled, twice; `forget.js` was also tested on a throwaway settings file. Results in the research notes, "The spike for C" to "Trails and smudges as one actor" |
+| Rain (milestone 4): `modules/rain/`, `lineup.js`, `context/sun.js`, `host.js` | Built 2026-12-21. Unit-tested: the budgets in the hardest rain, critical runners never slowing, one step for every monitor's copy, the light through five kinds of day, the alternation, the fallbacks, and the same shader, settings, light and drops as the design study. Every new API is checked in the sources (table above). In a nested GNOME 50.1 window (1280×800) it runs with the Clock for 90 seconds, starts in about 30 ms, takes 1 to 2 ms of JavaScript for each drawing, and leaves nothing behind; in a headless session with two 1080p monitors, one garden and one rain cross the seam with no step in brightness there (screenshot). The smoke test, without its second-monitor part, passes in a headless 50.1 session on this desktop's graphics: the Aurora, then the Rain, then the Aurora after re-enabling. On the owner's two 4K screens (GNOME 50.1) it ran for 90 seconds without errors, but with hitches of up to 126 ms; two causes were found and fixed (research, "The module itself, and hitches"), and on the same screens it now draws 30 frames a second on every one, with no gap over 50 ms after the first 10 seconds. In the saver itself, in the same session, the backgrounds took turns as expected and the look was generally good (owner, 2026-12-21); the seam, the Clock over the Rain, hot-plug and reduced motion weren't noted one by one (tests 35, 36, 38 and 39). Not yet run: the Rain in CI, with software drawing, on GNOME 51, or with sun times GNOME knows (the owner's desktop answers that it doesn't) |
+| Rain spike `spikes/rain/` | Throwaway; lint and the rules check pass (2026-12-21). Until 2026-12-21 it ran the design study's code, in a nested session and on the owner's two 4K screens (GNOME 50.1): with the study as tuned, in its hardest gust and filled to 800 pieces, 30 frames a second on every screen; a key or click stopped it once, early, as it should; and after the change to `install.sh` and `uninstall.sh`, a new install stayed off at login until enabled, twice. Results in the research notes, "The spike for C" to "Trails and smudges as one actor". It now measures the extension's own Rain: run in a nested window, in a headless session and twice in the owner's own, leaving nothing of its own |
 | Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's checks for both layers and shader errors, first ran in run 50434062397 (2026-12-18), and all six jobs passed. The second-monitor step (milestone 4) passes on both since run 50538379726 (2026-12-19); the run before it failed while installing Mutter's test library, which the script now finds from the installed libmutter |
 | `tools/check-version.sh` | Passes on the repo at 0.2.0 and 0.3.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes. Monitors added from the window's menu show in windows of their own (owner, 2026-12-19) |

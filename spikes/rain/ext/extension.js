@@ -1,37 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Throwaway spike for plan decisions 11 and 12: the runner for your own session, to
-// measure the Rain on your real monitors. install.sh packs it with ../bench.js, the
-// study's code (make-study.js), extension/lib/compat.js and the drop shapes (as bench.js,
-// study.js, lib/compat.js and shapes/ beside this file) and installs it as its own
-// extension; uninstall.sh removes it.
-// Never shipped.
+// Throwaway: the runner for your own session, to measure the Rain on your real monitors.
+// install.sh packs it with ../bench.js and installs it as its own extension; uninstall.sh
+// removes it. Never shipped. It measures the Rain of the Electric Dreams installed beside
+// it (tools/install-dev.sh), which needn't be enabled.
 //
-// Enabling it starts a run 5 seconds later. The rain covers every monitor for the stages
-// in bench.js, each 25 seconds (5 to settle, 20 measured), under a minute and a half in
-// all. Any key or click stops it early.
-// It logs "spike: ..." lines to Shell's log. Everything is made after enable() and taken
-// down by the end of the run or disable().
+// Enabling it starts a run 5 seconds later. The Rain and the Clock cover every monitor for
+// about a minute and a half, measured over bench.js's windows of time. Any key or click
+// stops it early. It logs "spike: ..." lines to Shell's log. Everything is made after
+// enable() and taken down by the end of the run or disable().
 
 import GLib from 'gi://GLib';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {Bench, STAGES} from './bench.js';
-import {createShaderEffect} from './lib/compat.js';
-import * as study from './study.js';
+import {Bench, WINDOWS, loadExtension} from './bench.js';
 
 const DELAY = 5;      // seconds before the run starts
-const SETTLE = 5;     // seconds after a stage change before measuring
-const MEASURE = 20;   // seconds measured a stage
 const say = text => console.log(`spike: ${text}`);
 
 export default class RainSpikeExtension extends Extension {
     enable() {
         this._sources = new Set();
         this._bench = null;
-        say(`starting in ${DELAY} s, for about ${STAGES.length * (SETTLE + MEASURE)} s; any key or click stops it`);
-        this._after(DELAY, () => this._start());
+        say(`starting in ${DELAY} s, for about ${WINDOWS[WINDOWS.length - 1].to} s; any key or click stops it`);
+        loadExtension().then(extension => {
+            if (this._sources)   // not disabled meanwhile
+                this._after(DELAY, () => this._start(extension));
+        }).catch(e => say(`can't start: ${e.message}`));
     }
 
     disable() {
@@ -56,30 +52,18 @@ export default class RainSpikeExtension extends Extension {
         this._sources.add(id);
     }
 
-    _start() {
+    _start(extension) {
         this._bench = new Bench({
-            createShaderEffect, say, study, shapesDir: GLib.build_filenamev([this.path, 'shapes']), modal: true,
+            extension, say, modal: true,
             // Taken down from a timeout, not inside the actor's own event handler.
             onInput: () => this._after(0, () => this._finish('stopped by a key or click')),
         });
         this._bench.start();
-        this._stage(0);
-    }
-
-    _stage(i) {
-        if (i >= STAGES.length) {
-            this._finish('done');
-            return;
+        for (const {name, from, to} of WINDOWS) {
+            this._after(from, () => this._bench.resetCounters());
+            this._after(to, () => this._bench.report(`${name}, ${from} to ${to} s`));
         }
-        const stage = STAGES[i];
-        this._bench.setStage(stage);
-        this._after(SETTLE, () => {
-            this._bench.resetCounters();
-            this._after(MEASURE, () => {
-                this._bench.report(stage.label);
-                this._stage(i + 1);
-            });
-        });
+        this._after(WINDOWS[WINDOWS.length - 1].to + 1, () => this._finish('done'));
     }
 
     _finish(why) {

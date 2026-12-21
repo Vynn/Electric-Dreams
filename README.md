@@ -20,6 +20,11 @@ Clock drifting over the seams (milestone 4). It works in a nested session and on
 desktop with two monitors, and passes the automated test with a second monitor added
 and removed.
 
+A second background, the Rain, joins the Aurora: a garden behind a rainy window, lit by
+the time of day. The two take turns, a different one each time the saver starts. The Rain
+needs hardware-accelerated graphics; without them, the Aurora always shows. It keeps 30
+frames a second on a desktop with two 4K screens.
+
 ## Supported GNOME versions
 
 GNOME Shell 50 (Ubuntu 26.04 LTS) and 51, on Wayland. GNOME 50 is tested by hand on a
@@ -72,6 +77,7 @@ To remove it: `tools/uninstall-dev.sh`.
 | [Manual tests](docs/manual-tests.md) | What only a real GNOME session can show |
 | [Design study: Clock over Aurora](design/clock-over-aurora.html) | The Clock over the Aurora, open in a browser |
 | [Design study: Spanning](design/spanning.html) | One picture across several monitors (milestone 4, decided 2026-12-18), open in a browser |
+| [Design study: Rain](design/rain.html) | The Rain, with its tuning panel (milestone 4, settled 2026-12-21), open in a browser |
 
 ## Browser prototype
 

@@ -37,8 +37,9 @@ jobs:
     container: ubuntu:26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # GdkPixbuf reads the Rain's images, to compare them with what makes them.
       - name: Install gjs
-        run: apt-get update && apt-get install -y --no-install-recommends gjs
+        run: apt-get update && apt-get install -y --no-install-recommends gjs gir1.2-gdkpixbuf-2.0
       - name: Unit tests
         run: gjs -m tests/unit/run.js
       - name: Rules check

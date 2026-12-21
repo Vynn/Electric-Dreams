@@ -89,6 +89,22 @@ with them. Then:
 | 31 | `tools/nested.sh`, then Monitors → Add monitor in the window's menu, twice | nested | Each new monitor opens in a window of its own. Run 24, 25 and 29 there: adding a monitor plugs it in, closing its window unplugs it, and resizing a window resizes its monitor |
 | 32 | With added monitors still open, close the first nested window while the saver shows | nested | If Shell exits, its log has no `already disposed` lines (it had 14 before the fix, 2026-12-19). If Shell keeps running instead, note it: the test needs Shell to exit while the saver shows |
 
+## Milestone 4 (0.4.0): the Rain
+
+The background alternates: the first time the saver shows after the extension is enabled
+it's the Aurora, the next time the Rain.
+
+| # | Test | Where | Expected |
+| --- | --- | --- | --- |
+| 33 | Let the saver show, dismiss it, and let it show again; three times | both | The Aurora, then the Rain, then the Aurora |
+| 34 | Watch the Rain from the start for 3 minutes | both | Fogged glass, dry at first; it fills with drops in about 10 seconds; heavy drops slip and leave short streaks; some run and leave clear trails that fog over. Smooth throughout |
+| 35 | Look across the seams while the Rain shows | real | One garden runs across all the monitors, with no step at a seam; trails and drops are whole where they cross |
+| 36 | Read the time and date over the Rain, by day and at night | real | Both stay readable; the Clock's tint is a soft green by day, cooler at night |
+| 37 | Note the light, and the time of day | real | Night, dawn, day or dusk, as outside. With Location Services off (Settings → Privacy) dawn is about 6:45 and dusk about 18:45; with them on, about the real sunrise and sunset |
+| 38 | Unplug or add a monitor while the Rain shows | both | The picture re-forms and fades back in, on dry glass again. No errors in the log |
+| 39 | Test 19 (reduced motion) with the Rain | real | The rain falls and runs at less than half speed |
+| 40 | `spikes/rain/install.sh`, for the Rain on your real monitors (docs/development.md, "Spikes") | real | About 30 frames drawn a second on every monitor in each window of time |
+
 ## Results
 
 | Date | GNOME | Where | Tests | Result |
@@ -107,3 +123,4 @@ with them. Then:
 | 2026-12-19 | 50.1 | nested | 31, 24 | Pass (owner): two monitors added from the window's menu, three in all; one picture across the three windows, as designed. No errors in the log. A first try with Mutter's `--virtual-monitor` option showed only one monitor: no window shows the ones it adds |
 | 2026-12-19 | 50.1 | real, two monitors | 1, 2, 3–5, 14, 15, 16, 24, 25 | Pass (owner). Noted: a very slight stutter along the seam while the Aurora and the Clock move, as if the two halves were a frame apart. Not run: 23 and 26 to 30 |
 | 2026-12-19 | 50.1 | real, two monitors | 24, 25 | After shared frame times: the stutter at the seam is much better (owner). No Electric Dreams lines in the Shell journal; the search for `Shader compilation failed` (test 23) wasn't run |
+| 2026-12-21 | 50.1 | real, two 4K screens | 33, 34, 40 | Pass (owner): the backgrounds take turns, and the look is generally good. Test 40: 30.0 frames drawn a second on every view from 10 seconds on, no gap over 50 ms; one gap of 153 ms in the first 10 seconds. No Electric Dreams errors in the log |
