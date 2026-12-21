@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// ctx.frame(fn, {fps}): calls fn(dt, time) on this monitor's frames, with time from
-// ctx.time() and dt the seconds since this copy's last call. With fps, at most that many
-// times a second (the Aurora redraws 30 times a second); fps may be a function, asked
-// on every frame (the Clock goes to 60 during a slide). Returns a function that stops it
-// early.
+// ctx.frame(fn, {fps}): calls fn(dt, time) again and again, with time from ctx.time() and
+// dt the seconds since this copy's last call. With fps, at most that many times a second
+// (the Aurora and the Rain draw 30 times a second); fps may be a function, asked on every
+// frame (the Clock goes to 60 during a slide). Without it, on every frame of this
+// monitor. Returns a function that stops it early.
 //
-// A module's copies on several monitors share one clock (surface.shared), so the parts
-// of a spanning picture show the same moment. Each monitor has its own frames, at its
-// own moments. Whichever copy's frame comes first once a step has passed sets the time,
-// and every copy draws that time on its next frame. Before, each copy took its own time
-// and its own steps, so two halves were always a little apart, up to two frames, and
-// the seam showed it (owner, 2026-12-19). What is left is up to one refresh while the
-// other monitor catches up: monitors refresh at their own moments.
+// Everything with the same fps steps together: every module's copy on every monitor, one
+// after the other, on whichever monitor's frame comes first once a step has passed. Each
+// monitor then shows the step on its own next frame. That has two reasons:
+// - The parts of a spanning picture show the same moment. When each copy took its own
+//   steps, two halves were always a little apart, and the seam showed it (owner,
+//   2026-12-19). What is left is up to one refresh: monitors refresh at their own moments.
+// - Each monitor draws once a step. A drop or a digit near a seam reaches into the next
+//   monitor's area, so moving it makes Shell draw that monitor again. When copies stepped
+//   at different moments, two 4K screens drew up to 62 times a second instead of 30, with
+//   hitches of 80 to 126 ms (measured 2026-12-21).
 
 // Frames don't arrive exactly on time; this much slack keeps a 60 Hz display at 30
 // calls a second instead of dropping to 20.
@@ -23,32 +26,61 @@ const SLACK = 0.004;
  * @param {object} kit - the core's tools (context.js)
  */
 export function install(ctx, kit) {
-    // Copies make their frame callbacks in the same order, so the n-th of one copy
-    // shares a clock with the n-th of the others.
-    let count = 0;
+    // The steps live on the timebase, which every copy of every module shares: when each
+    // rate last stepped, and who steps, bottom layer first.
+    const steps = kit.timebase.steps ??= {times: new Map(), members: new Set(), due: new Map()};
 
     ctx.frame = (fn, {fps = 0} = {}) => {
         if (!kit.alive)
             return () => {};
         const rate = typeof fps === 'function' ? fps : () => fps;
-        const shared = kit.surface.shared ?? {};
-        const clock = shared[`frame ${count++}`] ??= {time: null};
-        let last = null; // the time this copy last drew
+        const member = {
+            rate,
+            last: null, // the time it last drew
+            run(time) {
+                if (!kit.alive || (this.last !== null && time <= this.last))
+                    return;
+                const dt = this.last === null ? 0 : Math.min(time - this.last, 0.25);
+                this.last = time;
+                try {
+                    fn(dt, time);
+                } catch (e) {
+                    console.error(`Electric Dreams: "${kit.moduleId}" failed to draw: ${e}\n${e.stack}`);
+                }
+            },
+        };
+        steps.members.add(member);
+
         const stop = kit.host.frames(kit.surface.actor, () => {
             if (!kit.alive)
                 return;
             const now = kit.timebase.time();
-            const perSecond = rate();
-            const gap = perSecond > 0 ? 1 / perSecond - SLACK : 0;
-            if (clock.time === null || now - clock.time >= gap)
-                clock.time = now;
-            if (clock.time === last)
+            if (!(rate() > 0)) {
+                member.run(now);
                 return;
-            const dt = last === null ? 0 : Math.min(clock.time - last, 0.25);
-            last = clock.time;
-            fn(dt, clock.time);
+            }
+            // Which rates have a step due now, asked once each.
+            const {due} = steps;
+            due.clear();
+            for (const other of steps.members) {
+                const perSecond = other.rate();
+                if (!(perSecond > 0))
+                    continue;
+                if (!due.has(perSecond)) {
+                    const before = steps.times.get(perSecond);
+                    const step = before === undefined || now - before >= 1 / perSecond - SLACK;
+                    due.set(perSecond, step);
+                    if (step)
+                        steps.times.set(perSecond, now);
+                }
+                if (due.get(perSecond))
+                    other.run(now);
+            }
         });
-        const handle = kit.hold(stop);
+        const handle = kit.hold(() => {
+            steps.members.delete(member);
+            stop();
+        });
         return () => kit.release(handle);
     };
 }

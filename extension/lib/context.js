@@ -17,8 +17,9 @@ import * as time from './context/time.js';
 import * as theme from './context/theme.js';
 import * as ease from './context/ease.js';
 import * as frame from './context/frame.js';
+import * as sun from './context/sun.js';
 
-const HELPERS = [timers, signals, time, theme, ease, frame];
+const HELPERS = [timers, signals, time, theme, ease, frame, sun];
 
 /**
  * @param {object} options

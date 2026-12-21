@@ -8,6 +8,7 @@
 #
 # 1. Every source file starts with the SPDX licence line (JSON can't hold comments).
 # 2. No Gtk, Gdk or Adw in what runs inside Shell (extension.js, lib/, modules/).
+#    GdkPixbuf is another library, without them; Shell's own code imports it.
 # 3. No Clutter, St, Meta, Shell, Cogl or Shell UI in prefs.js.
 # 4. The core and the modules' arithmetic import nothing from gi:// or Shell, so the
 #    unit tests run them under plain gjs.
@@ -26,6 +27,7 @@ fail() {
 # Files that must stay free of gi:// and Shell imports (rule 4).
 PURE=(
     extension/lib/registry.js
+    extension/lib/lineup.js
     extension/lib/theme.js
     extension/lib/timebase.js
     extension/lib/context.js
@@ -36,6 +38,9 @@ PURE=(
     extension/modules/*/field.js
     extension/modules/*/shader.js
     extension/modules/*/logic.js
+    extension/modules/*/settings.js
+    extension/modules/*/light.js
+    extension/modules/*/drops.js
 )
 
 mapfile -t sources < <(find extension tests tools design spikes .github eslint.config.js .npmrc \
@@ -52,7 +57,7 @@ done
 shell_side=(extension/extension.js)
 mapfile -t -O 1 shell_side < <(find extension/lib extension/modules -name '*.js' | sort)
 for f in "${shell_side[@]}"; do
-    grep -qE "from 'gi://(Gtk|Gdk|Adw)" "$f" && fail "$f: Gtk, Gdk or Adw inside Shell"
+    grep -qE "from 'gi://(Gtk|Gdk|Adw)[?']" "$f" && fail "$f: Gtk, Gdk or Adw inside Shell"
 done
 
 # 3

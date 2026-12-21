@@ -15,10 +15,18 @@
 // - GNOME Shell 50.0 and 51.0 (js/ui/environment.js, js/misc/animationUtils.js):
 //   actor.ease() makes every duration 0 when animations are turned off, unless it is
 //   given animationRequired: true. The saver always passes it, and slows down instead.
+// - Mutter 50.0 and 51.0: meta_backend_is_rendering_hardware_accelerated
+//   (src/meta/meta-backend.h), which js/ui/main.js calls the same way.
+// - gnome-settings-daemon 50.0 and 51.0 (plugins/color/gsd-color-manager.c): Sunrise and
+//   Sunset, in hours from midnight, or -1 until Night Light's service has worked them out.
 
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
+
+const SUN_SERVICE = 'org.gnome.SettingsDaemon.Color';
+const SUN_PATH = '/org/gnome/SettingsDaemon/Color';
 
 /** @returns {object} the host, made by the Saver in enable() */
 export function createHost() {
@@ -26,6 +34,29 @@ export function createHost() {
         /** @returns {number} seconds, monotonic */
         now() {
             return GLib.get_monotonic_time() / 1e6;
+        },
+
+        /** @returns {object} what this computer has, by module need (registry.js) */
+        has() {
+            return {hardware: global.backend.is_rendering_hardware_accelerated()};
+        },
+
+        // Asks for today's sunrise and sunset, without waiting: fn(sunrise, sunset) comes
+        // later, or never if the service isn't there. Returns a function that cancels it.
+        askSun(fn) {
+            const cancellable = new Gio.Cancellable();
+            Gio.DBus.session.call(SUN_SERVICE, SUN_PATH, 'org.freedesktop.DBus.Properties', 'GetAll',
+                new GLib.Variant('(s)', [SUN_SERVICE]), new GLib.VariantType('(a{sv})'),
+                Gio.DBusCallFlags.NO_AUTO_START, -1, cancellable, (bus, result) => {
+                    let known;
+                    try {
+                        [known] = bus.call_finish(result).recursiveUnpack();
+                    } catch {
+                        return; // cancelled, or no such service: the usual times stay
+                    }
+                    fn(known.Sunrise, known.Sunset);
+                });
+            return () => cancellable.cancel();
         },
 
         // A GLib timeout. A one-shot source removes itself after running.

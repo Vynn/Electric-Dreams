@@ -8,6 +8,7 @@
 
 import {IdleWatcher} from './idle.js';
 import {Inhibitor} from './inhibitor.js';
+import {lineUp} from './lineup.js';
 import {Overlay} from './overlay.js';
 import {createHost} from './host.js';
 import {readMotion} from './motion.js';
@@ -25,6 +26,7 @@ export class Saver {
         for (const module of MODULES)
             this._registry.register(module);
 
+        this._turn = 0; // how many times the saver has shown; the backgrounds alternate
         this._overlay = null;
         this._closing = new Set(); // overlays still fading out
         this._inhibitor = new Inhibitor();
@@ -49,7 +51,9 @@ export class Saver {
                 seed: Math.floor(Math.random() * 2 ** 32),
             }),
             motion: readMotion(),
-            layers: LAYERS,
+            layers: lineUp({
+                layers: LAYERS, registry: this._registry, has: this._host.has(), turn: this._turn++,
+            }),
             mode: MODE,
             onError: (id, e) => console.error(`Electric Dreams: "${id}" failed to start: ${e}`),
         });

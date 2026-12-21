@@ -30,8 +30,9 @@ function setup({monitors = 2, layers, modules, motion, mode} = {}) {
     const host = new FakeHost();
     const log = [];
     const registry = new Registry();
-    for (const [id, kind] of modules ?? [['sky', 'background'], ['sea', 'background'], ['time', 'face']])
-        registry.register(recorder(id, kind, log));
+    // Each an [id, kind] to record, or a whole module.
+    for (const m of modules ?? [['sky', 'background'], ['sea', 'background'], ['time', 'face']])
+        registry.register(Array.isArray(m) ? recorder(...m, log) : m);
     const errors = [];
     const scene = new Scene({
         registry,
@@ -191,6 +192,32 @@ test('track: a module that fails on one monitor is skipped; the previous one sta
     equal(scene.tracks[0].current, 'sky');
     same(host.live, before, 'the failed copies left nothing');
     same(log, [], 'sky kept running');
+});
+
+test('track: when the first module fails to start, or fails on new monitors, another shows', () => {
+    let fails = true;
+    const moody = {
+        id: 'moody', kind: 'background', name: 'moody',
+        start() {
+            if (fails)
+                throw new Error('not today');
+        },
+    };
+    const {scene, mons, makeMonitors, errors} = setup({
+        modules: [moody, ['sea', 'background']],
+        layers: [{kind: 'background', ids: ['moody', 'sea'], cycleSeconds: 0}],
+    });
+    const [track] = scene.tracks;
+    scene.setSurfaces(mons);
+    scene.start();
+    equal(track.current, 'sea');
+    same(errors, ['moody: not today']);
+    fails = false;
+    track.show('moody', {fade: false});
+    equal(track.current, 'moody');
+    fails = true;
+    scene.setSurfaces(makeMonitors(3));
+    equal(track.current, 'sea', 'and after a hot-plug');
 });
 
 test('track: a module of the wrong kind is refused', () => {

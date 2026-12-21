@@ -9,6 +9,8 @@ import {Registry} from '../../extension/lib/registry.js';
 import {Theme} from '../../extension/lib/theme.js';
 import {Timebase, canvasFor, placeIn, largestCovered, mulberry32} from '../../extension/lib/timebase.js';
 import {createContext} from '../../extension/lib/context.js';
+import {USUAL_SUN, usableSun} from '../../extension/lib/context/sun.js';
+import {lineUp} from '../../extension/lib/lineup.js';
 
 const start = () => {};
 
@@ -36,7 +38,39 @@ test('registry: rejects bad modules', () => {
     throws(() => r.register({id: 'x', kind: 'face', name: 'X', start: 1}), /start is not a function/);
     throws(() => r.register({id: 'x', kind: 'face', name: 'X', start, stop: 1}), /stop is not a function/);
     throws(() => r.register({id: 'x', kind: 'face', name: 'X', start, modes: ['tiled']}), /bad modes/);
+    throws(() => r.register({id: 'x', kind: 'face', name: 'X', start, needs: ['luck']}), /unknown needs/);
     throws(() => r.register({id: 'sky', kind: 'background', name: 'Again', start}), /duplicate/);
+});
+
+/* ---------- what each layer shows ---------- */
+
+function threeModules() {
+    const registry = new Registry();
+    registry.register({id: 'sky', kind: 'background', name: 'Sky', start});
+    registry.register({id: 'sea', kind: 'background', name: 'Sea', start, needs: ['hardware']});
+    registry.register({id: 'time', kind: 'face', name: 'Time', start});
+    const layers = [
+        {kind: 'background', ids: ['sky', 'sea'], cycleSeconds: 0},
+        {kind: 'face', ids: ['time'], cycleSeconds: 0},
+    ];
+    return turn => has => lineUp({layers, registry, has, turn}).map(l => l.ids);
+}
+
+test('lineup: the background alternates each time the saver starts; the other is next in line', () => {
+    const at = threeModules();
+    const has = {hardware: true};
+    same(at(0)(has), [['sky', 'sea'], ['time']]);
+    same(at(1)(has), [['sea', 'sky'], ['time']]);
+    same(at(2)(has), [['sky', 'sea'], ['time']]);
+});
+
+test('lineup: a module is left out where the computer lacks what it needs', () => {
+    const at = threeModules();
+    for (const turn of [0, 1, 2, 3])
+        same(at(turn)({hardware: false}), [['sky'], ['time']], `turn ${turn}`);
+    const registry = new Registry();
+    same(lineUp({layers: [{kind: 'face', ids: ['gone'], cycleSeconds: 0}], registry, has: {}, turn: 5}),
+        [{kind: 'face', ids: [], cycleSeconds: 0}], 'nothing to show is not an error');
 });
 
 /* ---------- theme ---------- */
@@ -237,6 +271,31 @@ test('context: random gives the same sequence for the same module', () => {
     ok(other.ctx.random() !== a[0]);
 });
 
+test('context: the sun: the usual times first, then GNOME\'s if they can be used', () => {
+    const host = new FakeHost();
+    const {ctx, live, dispose} = makeContext(host);
+    const seen = [];
+    same(ctx.sun(s => seen.push(s)), USUAL_SUN);
+    equal(live(), 1, 'the question is held');
+    host.answerSun(7.5, 16.25);
+    same(seen, [{sunrise: 7.5, sunset: 16.25}]);
+    equal(live(), 0, 'and let go once answered');
+    ctx.sun(s => seen.push(s));
+    host.answerSun(-1, -1);
+    equal(seen.length, 1, 'GNOME doesn\'t know: nothing changes');
+    ctx.sun(s => seen.push(s));
+    dispose();
+    equal(host.answerSun, null, 'cancelled when the module stops');
+    same(ctx.sun(s => seen.push(s)), USUAL_SUN, 'and never asked again');
+    equal(host.sunAsked, 3);
+});
+
+test('context: sun times that leave no room for dawn, day, dusk and night are not used', () => {
+    same(usableSun(3.5, 22), {sunrise: 3.5, sunset: 22});
+    for (const [rise, set] of [[-1, -1], [undefined, undefined], [NaN, 18], [11, 13], [1, 23], [18, 6], [6, 24.5]])
+        equal(usableSun(rise, set), null, `${rise} to ${set}`);
+});
+
 test('context: motion and time', () => {
     const host = new FakeHost();
     const {ctx} = makeContext(host, {motion: {reduced: true, speed: 0.4}});
@@ -269,37 +328,73 @@ test('context: frame callbacks, capped at 30 a second, stop on dispose', () => {
     ok(all <= 60);
 });
 
-// Two copies of one module, on monitors whose frames come 8 ms apart.
-function twoCopies(host, shared) {
-    const copies = [0, 8].map(phase => {
+// Contexts for one saver, on two monitors whose frames come 8 ms apart: a background and a
+// face on each, as the scene starts them.
+function fourCopies(host) {
+    const timebase = new Timebase({now: () => host.now(), seed: 42});
+    const monitors = [0, 8].map(phase => {
         const actor = new FakeActor(`layer ${phase}`);
         host.framePhase(actor, phase);
-        const made = makeContext(host, {surface: {actor, width: 100, height: 100, shared: shared()}});
-        return {...made, times: []};
+        return {actor, width: 100, height: 100, shared: {}};
     });
-    return copies;
+    return ['sky', 'time'].flatMap(moduleId => monitors.map(surface =>
+        ({...makeContext(host, {surface, timebase, moduleId}), moduleId, drawn: []})));
 }
 
-test('context: copies of one module draw the same moments, one monitor\'s frame apart at most', () => {
+test('context: every copy of every module steps together, whichever monitor\'s frame comes first', () => {
     const host = new FakeHost();
-    const shared = {};
-    const [a, b] = twoCopies(host, () => shared);
-    for (const copy of [a, b])
-        copy.ctx.frame((_dt, t) => copy.times.push(t), {fps: 30});
+    const copies = fourCopies(host);
+    const order = [];
+    for (const copy of copies) {
+        copy.ctx.frame((_dt, t) => {
+            copy.drawn.push([host.ms, t]);
+            order.push(copy.moduleId);
+        }, {fps: 30});
+    }
     host.advance(1000);
-    ok(a.times.length >= 29 && a.times.length <= 31, `about 30 calls, got ${a.times.length}`);
-    const n = Math.min(a.times.length, b.times.length);
-    ok(n >= 29, `both draw, got ${a.times.length} and ${b.times.length}`);
-    same(b.times.slice(0, n), a.times.slice(0, n));
+    const [first] = copies;
+    ok(first.drawn.length >= 29 && first.drawn.length <= 31, `about 30 calls, got ${first.drawn.length}`);
+    for (const copy of copies)
+        same(copy.drawn, first.drawn, 'the same steps, at the same moments');
+    same(order.slice(0, 4), ['sky', 'sky', 'time', 'time'], 'the background first');
 });
 
-test('context: without a shared clock, copies draw different moments (the seam stutter)', () => {
+test('context: a face drawing faster for a while leaves the background at its own rate', () => {
     const host = new FakeHost();
-    const [a, b] = twoCopies(host, () => ({}));
-    for (const copy of [a, b])
-        copy.ctx.frame((_dt, t) => copy.times.push(t), {fps: 30});
+    const [sky, , time] = fourCopies(host);
+    let fps = 30;
+    let skies = 0;
+    const times = [];
+    sky.ctx.frame(() => skies++, {fps: 30});
+    time.ctx.frame((_dt, t) => times.push(t), {fps: () => fps});
     host.advance(1000);
-    ok(a.times.every(t => !b.times.includes(t)), 'no moment in common');
+    fps = 60;
+    const before = times.length;
+    host.advance(1000);
+    ok(times.length - before >= 58, `about 60 calls, got ${times.length - before}`);
+    fps = 30;
+    host.advance(1000);
+    ok(skies >= 88 && skies <= 92, `about 90 calls in three seconds, got ${skies}`);
+    ok(times.every((t, i) => i === 0 || t > times[i - 1]), 'time never goes back');
+});
+
+test('context: a copy that fails to draw, or stops in the middle of a step, holds up no other', () => {
+    const host = new FakeHost();
+    const [a, b, c, d] = fourCopies(host);
+    let drawn = 0;
+    a.ctx.frame(() => {
+        throw new Error('expected in this test');
+    }, {fps: 30});
+    b.ctx.frame(() => d.dispose(), {fps: 30});
+    c.ctx.frame(() => drawn++, {fps: 30});
+    d.ctx.frame(() => {
+        throw new Error('it was stopped');
+    }, {fps: 30});
+    host.advance(100);
+    ok(drawn >= 2, `the others go on, got ${drawn}`);
+    for (const copy of [a, b, c])
+        copy.dispose();
+    equal(host.live.frames, 0);
 });
 
 test('context: the frame rate can change while it runs', () => {

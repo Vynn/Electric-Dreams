@@ -71,10 +71,12 @@ export class Track {
         return [...this._ids];
     }
 
-    /** Shows the first module straight away: the overlay does the fading in. */
+    /**
+     * Shows the first module straight away: the overlay does the fading in. If it fails to
+     * start, the next in the list that does.
+     */
     start() {
-        if (this._ids.length)
-            this.show(this._ids[0], {fade: false});
+        this._ids.some(id => this.show(id, {fade: false}));
     }
 
     /**
@@ -117,7 +119,8 @@ export class Track {
     }
 
     /**
-     * New monitors (hot-plug): the module showing starts again on them, without a fade.
+     * New monitors (hot-plug): the module showing starts again on them, without a fade; if
+     * it fails there, another in the list does.
      *
      * @param {object[]} surfaces - one per monitor
      */
@@ -130,7 +133,7 @@ export class Track {
             return;
         this._current = this._startEntry(id, 255);
         if (!this._current)
-            this._pendingId = null;
+            this._ids.some(other => other !== id && this.show(other, {fade: false}));
     }
 
     /** Stops every copy, ready for new surfaces; remembers which module was showing. */

@@ -82,6 +82,19 @@ export class FakeHost {
         return this.ms / 1000;
     }
 
+    has() {
+        return {hardware: true};
+    }
+
+    // Tests answer by calling this.answerSun(sunrise, sunset).
+    askSun(fn) {
+        this.sunAsked = (this.sunAsked ?? 0) + 1;
+        this.answerSun = fn;
+        return () => {
+            this.answerSun = null;
+        };
+    }
+
     timeout(ms, fn, repeat) {
         const id = this._nextTimer++;
         this._timers.set(id, {due: this.ms + ms, ms: Math.max(1, ms), fn, repeat});

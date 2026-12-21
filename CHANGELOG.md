@@ -61,9 +61,10 @@ second monitor added and removed (2026-12-19).
 - On a 12-hour clock, the Clock's path no longer jumps when the hour gains a digit
   (9:59 to 10:00).
 - Spanning: a very slight stutter along the seam while things move. Each monitor's
-  copy drew at its own moments, up to two frames apart from the other's. Now the copies
-  share their frame times and draw the same moment, at most one refresh apart. Slides
-  run at up to 60 frames a second instead of every frame.
+  copy drew at its own moments, up to two frames apart from the other's. Now
+  everything steps together, on all monitors at once, so the copies show the same moment,
+  at most one refresh apart. Each monitor also draws only once a step. Slides run at up to
+  60 frames a second instead of every frame.
 - When GNOME Shell exits while the saver shows, the saver's frame updates stop with
   its picture. Before, they ran once more on parts already gone, and the log got
   "already disposed" errors.

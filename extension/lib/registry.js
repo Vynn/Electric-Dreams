@@ -10,6 +10,8 @@
 //   blurb    optional, one line
 //   modes    optional: the display modes it can draw in, 'per-monitor' (the default)
 //            and 'span' (its part of one picture across all monitors; see scene.js)
+//   needs    optional: what the computer must have for it to be shown: 'hardware'
+//            (hardware-accelerated drawing). Without it the module is left out (lineup.js)
 //   start(ctx, surface)  draws it on one monitor (see track.js for the surface)
 //   stop(ctx, surface)   optional; whatever it made through ctx goes anyway
 
@@ -17,6 +19,7 @@ const ID = /^[a-z][a-z0-9-]*$/;
 
 export const KINDS = Object.freeze(['background', 'face']);
 export const MODES = Object.freeze(['per-monitor', 'span']);
+export const NEEDS = Object.freeze(['hardware']);
 
 export class Registry {
     constructor() {
@@ -47,10 +50,15 @@ export class Registry {
         const modes = def.modes ?? ['per-monitor'];
         if (!Array.isArray(modes) || !modes.length || modes.some(m => !MODES.includes(m)))
             throw new Error(`Registry: "${def.id}" has bad modes`);
+        const needs = def.needs ?? [];
+        if (!Array.isArray(needs) || needs.some(n => !NEEDS.includes(n)))
+            throw new Error(`Registry: "${def.id}" has unknown needs`);
         if (this._modules.has(def.id))
             throw new Error(`Registry: duplicate id "${def.id}"`);
 
-        const mod = Object.freeze({blurb: '', ...def, modes: Object.freeze([...modes])});
+        const mod = Object.freeze({
+            blurb: '', ...def, modes: Object.freeze([...modes]), needs: Object.freeze([...needs]),
+        });
         this._modules.set(mod.id, mod);
         return mod;
     }
