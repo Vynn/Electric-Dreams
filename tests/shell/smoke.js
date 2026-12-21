@@ -149,6 +149,12 @@ async function drawRain(extension) {
 }
 
 export async function run() {
+    // Shell's test helper opens test windows, which this test doesn't use, and leaves by
+    // itself after 30 seconds without any (src/shell-perf-helper.c, 50.1 and 51.0). At the
+    // end Shell asks it to leave, and exits with status 1 if it has gone already, so any
+    // test longer than that failed after passing (CI run 50761669852). With this, Shell
+    // doesn't ask.
+    await Scripting.disableHelperAutoExit();
     await Scripting.waitLeisure();
 
     const extension = Main.extensionManager.lookup(UUID);
