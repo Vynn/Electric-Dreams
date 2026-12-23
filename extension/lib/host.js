@@ -7,11 +7,17 @@
 // Checked in the sources (see "APIs checked" in docs/development.md):
 // - GLib 2.88 (GNOME 50) and 2.90 (51): g_timeout_add_full, g_source_remove,
 //   g_get_monotonic_time.
-// - Mutter 50.0 and 51.0: ClutterTimeline's actor, duration and repeat-count
-//   properties and new-frame signal. With an actor, a timeline runs on that actor's
-//   frame clock, so frame callbacks follow its monitor. ClutterActor's destroy signal
-//   runs its handlers before the class handler that destroys the children
-//   (G_SIGNAL_RUN_CLEANUP, clutter_actor_real_destroy).
+// - Mutter 50.0 and 51.0 (src/meta/compositor.h, src/meta/meta-later.h,
+//   src/compositor/meta-later.c): meta_compositor_get_laters, meta_laters_add and
+//   meta_laters_remove. A BEFORE_REDRAW later makes the stage update every monitor once
+//   (clutter_stage_schedule_update) and runs at the start of that update, from the
+//   stage's before-update signal; returning false removes it. Shell's global.compositor
+//   (src/shell-global.c, 50.0 and 51.0).
+// - Mutter 50.0 and 51.0 (clutter/clutter/clutter-stage.c, clutter-stage-view.h): the
+//   stage's after-update signal (view, frame), emitted as each monitor's update ends,
+//   and clutter_stage_view_get_refresh_rate. When a frame reached the screen can't be
+//   read from GJS in 50: the presented signal's frame info is a plain pointer, which GJS
+//   refuses, and ClutterFrame's expected presentation time has no out annotation.
 // - GNOME Shell 50.0 and 51.0 (js/ui/environment.js, js/misc/animationUtils.js):
 //   actor.ease() makes every duration 0 when animations are turned off, unless it is
 //   given animationRequired: true. The saver always passes it, and slows down instead.
@@ -23,6 +29,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 const SUN_SERVICE = 'org.gnome.SettingsDaemon.Color';
@@ -99,29 +106,50 @@ export function createHost() {
             actor.ease({...params, animationRequired: true});
         },
 
-        // Calls fn on every frame of the monitor the actor is on. Returns a stop function.
-        // It also stops by itself when the actor is destroyed first. When Shell exits with
-        // the saver showing, the actors go while the modules are still running, and the
-        // timeline went on calling fn on actors that were gone (seen in a nested session,
-        // 2026-12-19). The actor's destroy handlers run before its children are destroyed.
-        frames(actor, fn) {
-            const timeline = new Clutter.Timeline({actor, duration: 1000, repeat_count: -1});
-            const frameId = timeline.connect('new-frame', () => fn());
-            let stopped = false;
-            const stop = () => {
-                if (stopped)
-                    return;
-                stopped = true;
-                timeline.disconnect(frameId);
-                timeline.stop();
-            };
-            const destroyId = actor.connect('destroy', stop);
-            timeline.start();
-            return () => {
-                if (!stopped)
-                    actor.disconnect(destroyId); // still alive: leave nothing on it
-                stop();
-            };
+        // Runs fn once at the start of the next frame Shell draws, and makes Shell draw
+        // one (context/beat.js). Returns a function that cancels it.
+        beforeFrame(fn) {
+            return beforeRedraw(fn);
         },
+
+        // Asks Shell for one update with nothing new to draw (context/beat.js). Returns a
+        // function that cancels it.
+        requestUpdate() {
+            return beforeRedraw(() => {});
+        },
+
+        // Calls fn({key, at, interval}) each time an update of a monitor ends: which
+        // monitor (its stage view, only compared), when (seconds, monotonic, as now()),
+        // and its refresh interval in seconds. Returns a function that stops it.
+        watchUpdates(fn) {
+            const id = global.stage.connect('after-update', (_stage, view) => {
+                try {
+                    fn({key: view, at: GLib.get_monotonic_time() / 1e6, interval: 1 / view.get_refresh_rate()});
+                } catch (e) {
+                    console.error(`Electric Dreams: an update watcher failed: ${e}`);
+                }
+            });
+            return () => global.stage.disconnect(id);
+        },
+    };
+}
+
+// A Mutter later that runs fn at the start of the next update, which it makes Shell do.
+// Returns a function that cancels it; nothing once it has run.
+function beforeRedraw(fn) {
+    const laters = global.compositor.get_laters();
+    let id = laters.add(Meta.LaterType.BEFORE_REDRAW, () => {
+        id = 0;
+        try {
+            fn();
+        } catch (e) {
+            console.error(`Electric Dreams: a frame callback failed: ${e}`);
+        }
+        return GLib.SOURCE_REMOVE;
+    });
+    return () => {
+        if (id)
+            laters.remove(id);
+        id = 0;
     };
 }

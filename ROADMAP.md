@@ -89,7 +89,9 @@ monitors' copies share their frame times.
       milestone 6
 - [x] CI: a second monitor of a different size, added and removed while the saver
       shows, on GNOME 50.1 and 51.0
-- [ ] CI: the smoke test accepts either background (written; not yet run on GitHub)
+- [x] CI: the smoke test accepts either background
+- [x] Shell rests between steps, instead of keeping a processor core busy: on two 4K
+      screens, 11% of a core with the Aurora and 32% with the Rain
 
 ## Milestone 5: Hand-over, 0.5.0 (not released)
 

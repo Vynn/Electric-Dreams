@@ -1,0 +1,7 @@
+{
+  "uuid": "electric-dreams-ticks-spike@vynn.github.io",
+  "name": "Electric Dreams ticks spike",
+  "description": "Throwaway measurement of what keeps GNOME Shell busy while the saver shows, from the Electric Dreams repository. Covers every monitor for about four minutes when enabled. Not for release.",
+  "shell-version": ["50", "51"],
+  "url": "https://github.com/Vynn/Electric-Dreams"
+}

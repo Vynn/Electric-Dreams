@@ -14,6 +14,7 @@ import './core.test.js';
 import './scene.test.js';
 import './modules.test.js';
 import './rain.test.js';
+import './beat.test.js';
 
 let failed = 0;
 for (const {name, fn} of tests) {

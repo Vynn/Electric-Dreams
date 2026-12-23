@@ -1,11 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // A stand-in for extension/lib/host.js, with a clock the test moves by hand, so tests
-// never wait and never depend on timing. advance(ms) runs timers, finishes eases and
-// calls frame callbacks (60 a second) in time order. It throws where GLib or Clutter
-// would complain: removing a timer twice, easing a destroyed actor.
+// never wait and never depend on timing. advance(ms) runs timers, finishes eases and runs
+// monitor updates in time order. It throws where GLib or Clutter would complain:
+// removing a timer twice, easing a destroyed actor.
+//
+// Its monitors update as Mutter 50's do (clutter-frame-clock.c): asked for an update while
+// idle, a monitor updates at once; asked while its last frame is still on the way to the
+// screen, it updates its own estimate (est) before the first refresh after that frame's
+// that it can still make (calculate_next_update_time_us), so a later one when it's asked
+// late. A monitor with no refresh signal (vsync: false, as in a headless Shell) instead
+// updates a refresh after its last update began, or at once if that has passed (the same
+// function's first branch). A frame drawn in an update reaches the screen at the first
+// refresh after drawing (RENDER_MS). An update for beforeFrame() draws; one for requestUpdate() doesn't. The
+// update that runs a step takes stepCost ms, as a long step does on Shell's main thread.
+// One 60 Hz monitor unless a test sets others with setMonitors().
 
-const FRAME_MS = 1000 / 60;
+const RENDER_MS = 2;
+
+// Mutter's least time it will start an update before a refresh, with triple buffering:
+// SYNC_DELAY_FALLBACK_FRACTION of a refresh plus one refresh (clutter-frame-clock.c, 50.0).
+const LEAST_REFRESHES = 0.875 + 1;
 
 // Ease parameters that aren't actor properties.
 const NOT_PROPS = new Set(['duration', 'delay', 'mode', 'repeatCount', 'autoReverse',
@@ -60,22 +75,29 @@ export class FakeHost {
         this.fades = [];
         this._timers = new Map();
         this._nextTimer = 1;
-        this._frames = new Map();
-        this._nextFrame = 1;
-        this._phases = new Map();
         this._eases = [];
+        this._requests = new Map(); // laters: run at the start of the next update
+        this._nextRequest = 1;
+        this._watchers = new Map();
+        this._nextWatcher = 1;
+        this._events = []; // monitor updates and frames reaching a screen, by time
+        this.shown = []; // {key, ms}: every frame a monitor showed
+        this.updates = 0; // monitor updates so far
+        this.reportUpdates = true; // false: watchers hear nothing
+        this.lateness = () => 0; // ms a timer fires late, asked for each timer
+        this.stepCost = 0; // ms the update that runs a frame request takes
+        this.setMonitors([{key: 'main', hz: 60}]);
     }
 
-    // Frames for this actor come this many ms after the others', as the frames of two
-    // real monitors do: each monitor refreshes at its own moments.
-    framePhase(actor, ms) {
-        this._phases.set(actor, ms);
-    }
-
-    // When this frame callback is next due, after the current time.
-    _frameDue({actor}) {
-        const phase = this._phases.get(actor) ?? 0;
-        return (Math.floor((this.ms - phase) / FRAME_MS + 1e-9) + 1) * FRAME_MS + phase;
+    /**
+     * @param {object[]} monitors - each {key, hz, phase, est, vsync}: refreshes a second, ms
+     *   after 0 of a refresh, how long before a refresh Mutter starts an update for it, and
+     *   false for no refresh signal
+     */
+    setMonitors(monitors) {
+        this._monitors = monitors.map(m => ({
+            phase: 0, est: 4, vsync: true, ...m, onTheWay: null, update: null, began: -Infinity,
+        }));
     }
 
     now() {
@@ -97,7 +119,7 @@ export class FakeHost {
 
     timeout(ms, fn, repeat) {
         const id = this._nextTimer++;
-        this._timers.set(id, {due: this.ms + ms, ms: Math.max(1, ms), fn, repeat});
+        this._timers.set(id, {due: this.ms + ms + this.lateness(), ms: Math.max(1, ms), fn, repeat});
         return id;
     }
 
@@ -146,13 +168,86 @@ export class FakeHost {
         this._eases.push({actor, params, due});
     }
 
-    frames(actor, fn) {
-        const id = this._nextFrame++;
-        this._frames.set(id, {actor, fn});
+    beforeFrame(fn) {
+        return this._ask(fn, true);
+    }
+
+    requestUpdate() {
+        return this._ask(null, false);
+    }
+
+    watchUpdates(fn) {
+        const id = this._nextWatcher++;
+        this._watchers.set(id, fn);
         return () => {
-            if (!this._frames.delete(id))
-                throw new Error('frames: stopped twice');
+            if (!this._watchers.delete(id))
+                throw new Error('watchUpdates: stopped twice');
         };
+    }
+
+    // A later: every monitor gets an update, if it hasn't one coming already.
+    _ask(fn, draws) {
+        const id = this._nextRequest++;
+        this._requests.set(id, fn);
+        for (const m of this._monitors) {
+            if (m.update) {
+                m.update.draws ||= draws;
+                continue;
+            }
+            m.update = {kind: 'update', due: this._updateTime(m), monitor: m, draws};
+            this._events.push(m.update);
+        }
+        return () => this._requests.delete(id);
+    }
+
+    // When a monitor's update comes: at once while idle. With a frame on the way, est before
+    // the refresh after that frame's, or, if that time has passed, before the first later
+    // refresh it can still start in time for (by est, or by the least time if est is longer).
+    _updateTime(m) {
+        if (m.onTheWay === null || m.onTheWay <= this.ms)
+            return this.ms;
+        const interval = 1000 / m.hz;
+        if (!m.vsync)
+            return Math.max(this.ms, m.began + interval);
+        let next = m.onTheWay + interval;
+        if (next - m.est < this.ms) {
+            const least = Math.min(m.est, LEAST_REFRESHES * interval);
+            while (next - least < this.ms)
+                next += interval;
+        }
+        return Math.max(this.ms, next - m.est);
+    }
+
+    // One monitor's update: the laters run in the first, then it draws if asked to.
+    _update(update) {
+        const m = update.monitor;
+        m.update = null;
+        m.began = this.ms;
+        this.updates++;
+        let stepped = false;
+        for (const [id, fn] of [...this._requests]) {
+            this._requests.delete(id);
+            stepped ||= Boolean(fn);
+            fn?.();
+        }
+        if (stepped)
+            this.ms += this.stepCost; // the main thread is busy; everything else waits
+        if (update.draws) {
+            const interval = 1000 / m.hz;
+            const at = m.phase + (Math.floor((this.ms + RENDER_MS - m.phase) / interval + 1e-9) + 1) * interval;
+            m.onTheWay = at;
+            this._events.push({kind: 'show', due: at, monitor: m});
+        }
+        if (this.reportUpdates) {
+            for (const fn of [...this._watchers.values()])
+                fn({key: m.key, at: this.ms / 1000, interval: 1 / m.hz});
+        }
+    }
+
+    _show({due, monitor: m}) {
+        if (m.onTheWay === due)
+            m.onTheWay = null;
+        this.shown.push({key: m.key, ms: due});
     }
 
     /** @param {number} ms - how far to move the clock */
@@ -161,9 +256,9 @@ export class FakeHost {
         for (;;) {
             const timer = [...this._timers.entries()].sort((a, b) => a[1].due - b[1].due || a[0] - b[0])[0];
             const ease = [...this._eases].sort((a, b) => a.due - b.due)[0];
-            const frames = [...this._frames.values()].map(f => ({...f, due: this._frameDue(f)}));
-            const frameAt = Math.min(Infinity, ...frames.map(f => f.due));
-            const next = Math.min(timer ? timer[1].due : Infinity, ease ? ease.due : Infinity, frameAt);
+            const event = [...this._events].sort((a, b) => a.due - b.due)[0];
+            const next = Math.min(timer ? timer[1].due : Infinity, ease ? ease.due : Infinity,
+                event ? event.due : Infinity);
             if (next > end)
                 break;
             this.ms = Math.max(this.ms, next);
@@ -183,18 +278,21 @@ export class FakeHost {
                 ease.params.onComplete?.();
                 ease.params.onStopped?.(true);
             } else {
-                for (const {fn} of frames.filter(f => Math.abs(f.due - next) < 1e-6))
-                    fn();
+                this._events.splice(this._events.indexOf(event), 1);
+                if (event.kind === 'update')
+                    this._update(event);
+                else
+                    this._show(event);
             }
         }
-        this.ms = end;
+        this.ms = Math.max(this.ms, end); // a long step can run past the end
     }
 
-    /** @returns {object} what is still running: timers, frames, eases, layers */
+    /** @returns {object} what is still running: timers, frame requests and watchers, eases, layers */
     get live() {
         return {
             timers: this._timers.size,
-            frames: this._frames.size,
+            frames: this._requests.size + this._watchers.size,
             eases: this._eases.filter(e => e.due !== Infinity).length,
             layers: this.layers.size,
         };

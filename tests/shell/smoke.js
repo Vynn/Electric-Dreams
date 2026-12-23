@@ -6,7 +6,8 @@
 //
 // Checks, in order: the saver appears after the idle delay, with the Aurora background
 // and the Clock face on every monitor; a second monitor of another size, added while it
-// shows, gets both layers too, and the picture fades back in; removing that monitor
+// shows, gets both layers too, a pick on either finds the overlay's empty top actor, and
+// the picture fades back in; removing that monitor
 // leaves one again; activity closes it; the next time it shows, the background is the
 // Rain, or the Aurora again where drawing isn't hardware-accelerated, as in CI; disabling
 // the extension while it shows tears everything down; enabling it again works, from the
@@ -22,6 +23,7 @@
 // Any thrown error fails the run: js/ui/scripting.js logs "Script failed" and Shell
 // exits with an error code.
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import MetaTest from 'gi://MetaTest';
 import St from 'gi://St';
@@ -43,18 +45,32 @@ function overlayShowing() {
     return Main.layoutManager.uiGroup.get_children().some(a => a.name === OVERLAY_NAME);
 }
 
+// The overlay's monitor actors: all its children but the empty one on top (lib/overlay.js).
+function monitorActors() {
+    const overlay = Main.layoutManager.uiGroup.get_children().find(a => a.name === OVERLAY_NAME);
+    return overlay.get_children().filter(a => a.style_class === 'electric-dreams-monitor');
+}
+
+// Whether a pick in the middle of every monitor finds the overlay's empty actor on top
+// (lib/overlay.js), which keeps Clutter from working through every actor under it.
+// clutter_stage_get_actor_at_pos, the same in 50.0, 50.1 and 51.0.
+function pickFindsTop() {
+    const overlay = Main.layoutManager.uiGroup.get_children().find(a => a.name === OVERLAY_NAME);
+    const top = overlay.get_last_child();
+    return Main.layoutManager.monitors.every(m => global.stage.get_actor_at_pos(
+        Clutter.PickMode.REACTIVE, m.x + m.width / 2, m.y + m.height / 2) === top);
+}
+
 // The module layers on each monitor actor of the overlay (see lib/scene.js and
 // lib/track.js for the names).
 function moduleLayers() {
-    const overlay = Main.layoutManager.uiGroup.get_children().find(a => a.name === OVERLAY_NAME);
-    return overlay.get_children().map(monitor => monitor.get_children()
+    return monitorActors().map(monitor => monitor.get_children()
         .flatMap(slot => slot.get_children().map(layer => layer.name)));
 }
 
 // The opacity of every slot (a background, a face) on every monitor actor.
 function slotOpacities() {
-    const overlay = Main.layoutManager.uiGroup.get_children().find(a => a.name === OVERLAY_NAME);
-    return overlay.get_children().flatMap(monitor => monitor.get_children().map(slot => slot.opacity));
+    return monitorActors().flatMap(monitor => monitor.get_children().map(slot => slot.opacity));
 }
 
 const bothLayers = (layers, background) => layers.every(names =>
@@ -178,6 +194,7 @@ export async function run() {
     const two = moduleLayers();
     console.log(`smoke: layers on each monitor: ${JSON.stringify(two)}`);
     check('Aurora and Clock on both monitors', two.length === 2 && bothLayers(two, 'aurora'));
+    check('a pick on either monitor finds the empty actor on top', pickFindsTop());
     check('the picture fades back in', slotOpacities().some(o => o < 255));
     // The fade is 1.2 s; 2.4 s with reduced motion.
     await Scripting.sleep(3000);

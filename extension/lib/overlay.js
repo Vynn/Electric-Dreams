@@ -89,6 +89,18 @@ export class Overlay {
                 primary: monitor.index === Main.layoutManager.primaryIndex,
             });
         }
+        // Reactive and empty, above every monitor's actor; it draws nothing. After a frame
+        // where something moved, Clutter finds the reactive actor under the pointer, then
+        // subtracts from its box the box of every actor above it (clutter-pick-stack.c,
+        // calculate_clear_area, 50.0 to 51.0). With the root as the only reactive actor,
+        // that was every drop of the Rain: a fifth of Shell's time (owner's session,
+        // 2026-12-22). Nothing is above this one. Being a child of the root, it keeps
+        // input inside the modal grab.
+        this._root.add_child(new Clutter.Actor({
+            reactive: true,
+            width: global.stage.width,
+            height: global.stage.height,
+        }));
         this._onSurfaces?.(surfaces);
     }
 

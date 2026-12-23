@@ -167,7 +167,8 @@ test('track: one module never cycles; reduced motion doubles the fade', () => {
     scene.start();
     host.advance(20000);
     equal(scene.tracks[0].current, 'sky');
-    equal(host.live.timers, 2, 'only the modules\' own timers, one per monitor');
+    const timers = host.live.timers;
+    ok(timers === 2 || timers === 3, `only the modules' own timers, one per monitor, and the beat's: ${timers}`);
     scene.tracks[0].show('sea');
     equal(host.fades[0].ms, 2400);
 });

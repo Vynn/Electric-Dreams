@@ -485,6 +485,41 @@ Decision (owner, 2026-12-21): GNOME's times when it has them, else the study's f
 hours, which amount to a sunrise at 6:45 and a sunset at 18:45. Turned down: fixed hours
 for everyone, and working the times out from the time zone's main city.
 
+## Shell busy while the saver shows (2026-12-22)
+
+Measured in the owner's session (GNOME 50.1, two 4K screens at 120 Hz and a 60 Hz
+mirror) with `spikes/ticks/`; the causes are read from Mutter's source at 50.0, 50.1
+and 51.0 (`clutter/clutter/clutter-frame-clock.c`, `clutter-pick-stack.c`).
+
+- **Timelines spin on 50.** A running `Clutter.Timeline` whose frames draw nothing made
+  each 120 Hz monitor's frame clock dispatch about 45,000 times a second: after an idle
+  spell `should_update_now()` says "now", and a frame that draws nothing leaves the clock
+  idle. Timelines alone took a whole core. Mutter 51.0 throttles them
+  (`clutter_frame_clock_schedule_update_throttled`).
+- **The fix, a beat** (`context/beat.js`): a timer wakes Shell only to step, and the step
+  draws in a frame it asks for. GJS can't read presentation times on 50 (the stage's
+  `presented` signal passes a raw pointer; `ClutterFrame.get_expected_presentation_time`
+  lacks an out annotation), so the beat asks for an empty update after each step and
+  takes Mutter's timing from when it runs.
+- **Mutter skips ahead.** It schedules that update for the first refresh it can still
+  make (`calculate_next_update_time_us`), a refresh later when the step's update was
+  longer than one; counting from it put the Rain's frames 5 refreshes apart instead
+  of 4. The beat now counts refreshes from the step.
+- **The pointer pick.** After a frame where actors moved, Clutter finds the reactive
+  actor under the pointer and subtracts from its box the box of every actor above it
+  (`calculate_clear_area`). The overlay's root was the only reactive actor, under every
+  drop: 22% of Shell's main thread in the Rain. An empty reactive actor on top ends it
+  (1.2%).
+
+| | Shell, % of a core | Frames 4 refreshes apart at 120 Hz |
+| --- | --- | --- |
+| Timelines (0.3.0 to 0.4.0 builds) | Aurora 81, Rain 102 | not measured |
+| Beat | Aurora 11, Rain 39 | Aurora 97 %, Rain 42 % (51 % at 5) |
+| Beat counting from the step, top actor | Aurora 11, Rain 32 | Aurora 97–99 %, Rain 92–96 % |
+
+What's left in the Rain: its JavaScript step (42% of the main thread), drawing (16%) and
+the graphics driver (14%).
+
 ## Sources
 
 - Review guidelines: https://gjs.guide/extensions/review-guidelines/review-guidelines.html
@@ -498,6 +533,7 @@ for everyone, and working the times out from the time zone's main city.
 - Burn My Windows, shader split for GNOME 45 to 51: https://github.com/Schneegans/Burn-My-Windows/blob/main/src/Shader.js
 - Clutter.KeyframeTransition: https://mutter.gnome.org/clutter/class.KeyframeTransition.html
 - Frame clocks per monitor: https://blogs.gnome.org/shell-dev/2020/07/02/splitting-up-the-frame-clock/
+- Mutter's frame clock and pick stack, 50.0 and 51.0: https://github.com/GNOME/mutter/blob/51.0/clutter/clutter/clutter-frame-clock.c, https://github.com/GNOME/mutter/blob/51.0/clutter/clutter/clutter-pick-stack.c
 - "Screensavers" extension review: https://extensions.gnome.org/review/76192
 - Mutter at 50.0 and 51.0 (`src/meta/meta-backend.h`, `cogl/cogl/meson.build`, `cogl/cogl/cogl-offscreen.h`, `cogl-texture-2d.h`, `cogl-framebuffer.h`, `cogl/cogl/driver/gl/cogl-pipeline-fragend-glsl.c`, `clutter/clutter/clutter-offscreen-effect.h` and `.c`, `clutter-shader-effect.c`, `clutter-texture-content.h`): https://github.com/GNOME/mutter/tree/50.0 and https://github.com/GNOME/mutter/tree/51.0
 - GNOME Shell at 50.0 and 51.0 (`js/ui/main.js`, `js/ui/scripting.js`, `src/shell-screenshot.h`; `js/ui/dash.js` and `src/shell-glsl-effect.c` at 50.0 only): https://github.com/GNOME/gnome-shell/tree/50.0 and https://github.com/GNOME/gnome-shell/tree/51.0

@@ -328,20 +328,20 @@ test('context: frame callbacks, capped at 30 a second, stop on dispose', () => {
     ok(all <= 60);
 });
 
-// Contexts for one saver, on two monitors whose frames come 8 ms apart: a background and a
-// face on each, as the scene starts them.
+// Contexts for one saver, on two monitors whose refreshes come 8 ms apart: a background
+// and a face on each, as the scene starts them.
 function fourCopies(host) {
     const timebase = new Timebase({now: () => host.now(), seed: 42});
+    host.setMonitors([{key: 'left', hz: 60}, {key: 'right', hz: 60, phase: 8}]);
     const monitors = [0, 8].map(phase => {
         const actor = new FakeActor(`layer ${phase}`);
-        host.framePhase(actor, phase);
         return {actor, width: 100, height: 100, shared: {}};
     });
     return ['sky', 'time'].flatMap(moduleId => monitors.map(surface =>
         ({...makeContext(host, {surface, timebase, moduleId}), moduleId, drawn: []})));
 }
 
-test('context: every copy of every module steps together, whichever monitor\'s frame comes first', () => {
+test('context: every copy of every module steps together, bottom layer first', () => {
     const host = new FakeHost();
     const copies = fourCopies(host);
     const order = [];

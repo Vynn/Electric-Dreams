@@ -53,6 +53,10 @@ second monitor added and removed (2026-12-19).
   - CI: the smoke test accepts the Rain as the second background where graphics are
     accelerated, and draws the Rain once on its own on both GNOME versions.
   - The plan sets the performance target: two side-by-side 4K screens.
+  - A throwaway spike, `spikes/ticks/`, that measures Shell's CPU, its updates and how
+    evenly frames reach your screens while the saver shows.
+  - Unit tests for the beat, against a stand-in that times updates as Mutter does. The
+    smoke test checks that a pick on any monitor finds the overlay's top actor.
   - `tools/nested.sh` explains how to try spanning: add monitors from the nested
     window's menu (Monitors → Add monitor).
 
@@ -70,6 +74,13 @@ second monitor added and removed (2026-12-19).
 
 ### Fixed
 
+- While the saver showed, GNOME Shell kept a processor core busy. Each module ran a
+  Clutter timeline, and on GNOME 50 a running timeline makes Shell start tens of
+  thousands of empty frames a second. Now one beat wakes Shell only to step, 30 times a
+  second, evenly spaced. On two 4K screens:
+  - the Aurora went from 81% of a core to 11%, the Rain from 102% to 32%;
+  - Clutter no longer checks every raindrop for the mouse pointer after each frame, which
+    took a fifth of what was left in the Rain.
 - On a 12-hour clock, the Clock's path no longer jumps when the hour gains a digit
   (9:59 to 10:00).
 - Spanning: a very slight stutter along the seam while things move. Each monitor's
