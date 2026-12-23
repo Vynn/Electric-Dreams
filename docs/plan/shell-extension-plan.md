@@ -264,7 +264,10 @@ nothing stops. The saver's own eases pass `animationRequired`, because Shell's
     the fog closing in from their sides. Measured on two 4K screens with the spike, in
     steady and in heavy rain: 30 frames a second on every screen, with time to spare
     (research, "The third study, measured"). Drop actors change only where the change
-    would show, and move by translation, not position.
+    would show, and move by translation, not position. From 2026-12-23 the drops are
+    drawn as one mesh a monitor instead of an actor each: on two 4K screens Shell takes
+    about a third less of a core, and side by side the owner couldn't tell the two apart
+    (research, "The drops as one mesh").
     From the look pass (owner, 2026-12-20 and 21), the study's defaults are the owner's
     settings: past a widest size drops grow longer; runners veer a little toward a drop
     they take in; heavy clinging drops rest and slip, leaving short streaks; drops taken

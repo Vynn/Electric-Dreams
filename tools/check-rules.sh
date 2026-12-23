@@ -41,6 +41,7 @@ PURE=(
     extension/modules/*/settings.js
     extension/modules/*/light.js
     extension/modules/*/drops.js
+    extension/modules/*/mesh.js
 )
 
 mapfile -t sources < <(find extension tests tools design spikes .github eslint.config.js .npmrc \

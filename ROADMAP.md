@@ -92,6 +92,8 @@ monitors' copies share their frame times.
 - [x] CI: the smoke test accepts either background
 - [x] Shell rests between steps, instead of keeping a processor core busy: on two 4K
       screens, 11% of a core with the Aurora and 32% with the Rain
+- [x] The Rain draws its drops as one mesh a screen: about a third less of a core on
+      two 4K screens, looking the same
 
 ## Milestone 5: Hand-over, 0.5.0 (not released)
 

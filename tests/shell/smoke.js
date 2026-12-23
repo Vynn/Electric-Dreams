@@ -2,7 +2,8 @@
 //
 // Headless smoke test. gnome-shell-test-tool runs it inside GNOME Shell (see
 // tests/shell/run-shell-test.sh). Not shipped in the extension zip, and the extension
-// has no test hooks: this script only uses Shell's own objects and settings.
+// has no test hooks: this script uses Shell's own objects and settings, and reads how
+// many drops the Rain's mesh drew.
 //
 // Checks, in order: the saver appears after the idle delay, with the Aurora background
 // and the Clock face on every monitor; a second monitor of another size, added while it
@@ -150,9 +151,11 @@ async function drawRain(extension) {
     check(`the Rain starts: ${errors.join()}`, scene.tracks[0].current === 'rain');
 
     // Slot, module layer, water layer, then the trails' actor and the drops' (water.js).
+    // The drops' actor draws them as one mesh, six vertices a drop (mesh.js); this reads
+    // how many it drew last.
     const [water] = actor.get_first_child().get_first_child().get_children();
     const [, drops] = water.get_children();
-    const falling = () => drops.get_children().filter(a => a.visible).length;
+    const falling = () => drops._mesh.vertices / 6;
     check('it starts on dry glass', falling() === 0);
     await waitFor('drops on the glass', () => falling() > 50, 30);
     console.log(`smoke: ${falling()} drops on the glass`);

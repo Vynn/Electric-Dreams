@@ -4,10 +4,11 @@
 // a fixed seed: tools/make-rain-images.js writes them, and a unit test checks that the
 // ones in the repository are these. Plain JavaScript.
 //
-// drop-0.png to drop-7.png are the clinging drops, irregular, and drop-8.png a running
-// drop: 128 pixels square, white, the alpha being the water's depth. That's a dome from
-// DEPTH at the drop's edge to 1 in its middle, with a short skirt outside the edge that
-// lets close drops reach for each other. sheet.png has every trail piece and spot in
+// drops.png has the drops, three to a row: 8 clinging drops, irregular, then a running
+// drop, each in a 128-pixel square, white, the alpha being the water's depth. That's a
+// dome from DEPTH at the drop's edge to 1 in its middle, with a short skirt outside the
+// edge that lets close drops reach for each other. Each square's outer pixels are clear,
+// so a drop drawn from the sheet never shows a neighbour's edge (a unit test checks). sheet.png has every trail piece and spot in
 // blue, 8 to a row: 32 upright trail pieces (8 ratios of top width to bottom width, each
 // with its ends soft or hard), then 64 spots (each clinging shape, already turned 8
 // ways). The shapes and their order are makeAtlas()'s in design/rain.html, with the
@@ -15,10 +16,10 @@
 
 import {SHAPES, TAPERS, TURNS} from '../extension/modules/rain/drops.js';
 import {SETTINGS} from '../extension/modules/rain/settings.js';
+import {DROP_COLUMNS, EDGE} from '../extension/modules/rain/mesh.js';
 
 const CELL = 128;
 const DEPTH = 0.42;   // ED_DEPTH in the shader
-const EDGE = 0.5;     // a clinging drop's edge, in half-cells
 const {trailSoft: TRAIL_SOFT, trailTaper: TRAIL_TAPER} = SETTINGS;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -111,7 +112,7 @@ function image(name, cells, columns, [r, g, b], alphaOf) {
 /** @returns {object[]} {name, width, height, data}: data is RGBA, 8 bits each */
 export function rainImages() {
     return [
-        ...shapes.map((lobes, i) => image(`drop-${i}.png`, 1, 1, [255, 255, 255], (_, x, y) => drop(lobes, x, y))),
+        image('drops.png', SHAPES + 1, DROP_COLUMNS, [255, 255, 255], (i, x, y) => drop(shapes[i], x, y)),
         image('sheet.png', 4 * TAPERS + SHAPES * TURNS, 8, [0, 0, 255],
             (i, x, y) => i < 4 * TAPERS ? trail(i, x, y) : spot(i - 4 * TAPERS, x, y)),
     ];

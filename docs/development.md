@@ -33,8 +33,8 @@ extension/                    what gets packed and installed
     index.js                  every module, and what the scene shows
     aurora/                   background: module.js; shader.js, palettes.js, field.js *
     rain/                     background: module.js, water.js (drawing), images/;
-                              drops.js (the simulation), light.js, shader.js,
-                              settings.js                                        *
+                              drops.js (the simulation), mesh.js (the drops'
+                              mesh), light.js, shader.js, settings.js            *
     clock/                    face: module.js; logic.js *
 tests/unit/                   unit tests for the files marked *, plain gjs
 tests/shell/                  headless Shell smoke test (not shipped)
@@ -46,6 +46,8 @@ tools/                        pack, install, uninstall, nested session, version 
 design/                       design studies: standalone HTML, open in a browser
 spikes/                       throwaway experiments that answer a question (not shipped)
   rain/                       measures the Rain on real monitors (plan decision 12)
+  ticks/                      what keeps Shell busy while the saver shows
+  drops/                      the Rain's drops two ways, side by side
 package.json, package-lock.json, .npmrc, eslint.config.js   ESLint (development only)
 .github/workflows/ci.yml      GitHub checks
 docs/plan/                    approved plans: the extension, and GitHub CI
@@ -151,6 +153,15 @@ enable it, about four and a half minutes hands off, then `uninstall.sh`); the re
 the `tick-spike:` lines in Shell's log. `sudo build/tmp/profile-shell.sh 245`, run before
 enabling it, profiles the Rain at the end (`perf`; git-ignored helper).
 
+The drops spike (`spikes/drops/`) showed the Rain with its drops drawn two ways at once,
+one on each monitor: an actor a drop, and one mesh a monitor, for the owner to compare by
+eye before the mesh replaced the actors (2026-12-23). Keys swap the sides, show one way
+on both, hold the light at a time of day, and measure Shell's CPU both ways; the results
+are the `drops-ab:` lines in Shell's log. Install it like the others
+(`spikes/drops/install.sh`, log out and in, enable it; Esc ends it; then
+`uninstall.sh`). It needs the Electric Dreams of commit `ac158f4`, with an actor a drop:
+it changes that version's drawing while it runs.
+
 ## Logs
 
 Your own session's Shell log:
@@ -188,7 +199,8 @@ A nested session prints to the terminal it was started from.
   studies, to check they still match: the Aurora's shader, and the Rain's shader,
   settings, light and simulation, which are run side by side from the same random
   numbers. Another makes the Rain's images again and compares them pixel by pixel (it
-  needs `gir1.2-gdkpixbuf-2.0`). CI runs them in an `ubuntu:26.04` container.
+  needs `gir1.2-gdkpixbuf-2.0`), and one checks that the drops' mesh puts every drop
+  where Clutter put an actor a drop before. CI runs them in an `ubuntu:26.04` container.
 - **The Rain's images:** after a change to `tools/rain-images.js`, or to the trails'
   softness or taper in `modules/rain/settings.js`, write them again, look at them, and
   commit them with the change:
@@ -287,9 +299,11 @@ other object, watch and signal belongs to the Saver, so tear-down is one call.
      where the primary monitor is 800 high. When the picture spans, one simulation, made
      by the first copy, covers every monitor; each copy asks it for the shared frame time,
      and it steps once. It starts on dry glass.
-   - `water.js` draws one monitor's part into a hidden water layer: an actor a drop,
-     kept and hidden when not in use, and one actor for all the trails and smudges,
-     which paints a rectangle for each from one image.
+   - `water.js` draws one monitor's part into a hidden water layer: one actor for all
+     the trails and smudges, which paints a rectangle for each from one image, and one
+     for all the drops over them, which draws them as one mesh. `mesh.js` works out
+     that mesh in plain JavaScript: two triangles a drop over its image in `drops.png`,
+     placed as Clutter placed an actor a drop before, in the simulation's order.
    - `shader.js` turns that layer into the picture: the garden worked out for every pixel,
      fog, and each drop as a small lens.
    - `light.js` has the light for the time of day, between today's sunrise and sunset.
@@ -364,8 +378,9 @@ noted.
 | `Sunrise` and `Sunset` of `org.gnome.SettingsDaemon.Color`, in hours, -1 when unknown (2026-12-21) | `host.js` | gnome-settings-daemon `plugins/color/gsd-color-manager.c`, `gsd-night-light.c` | yes | yes |
 | An actor painting itself: `vfunc_paint_node`, `Clutter.TextureNode.new`, `add_texture_rectangle`, `add_child`, `Clutter.ScalingFilter.LINEAR`, `Clutter.ActorBox.init`. Not `add_texture_rectangles`, whose introspection gives the wrong length (2026-12-21) | `rain/water.js` | mutter `clutter/clutter/clutter-paint-node.h` and `.c`, `clutter-paint-nodes.c`, `clutter-actor.h`, `clutter-types.h`, `clutter-enums.h` | yes | yes |
 | `Cogl.Texture2D.new_from_data`, which multiplies colours by alpha itself; `Cogl.PixelFormat.RGBA_8888`; `Cogl.Color`; the Cogl context from `global.stage.context.get_backend()` (2026-12-21) | `rain/water.js` | mutter `cogl/cogl/cogl-texture-2d.h`, `cogl-texture.c`, `cogl-pixel-format.h`, `cogl-color.h`; gnome-shell `js/ui/screenshot.js`, `background.js` | yes | yes |
-| Actor `set_translation`, which only redraws, `set_scale`, `rotation-angle-z`, turned before scaled; `set_no_layout`; `clip-to-allocation` also bounds what an effect on the actor covers (2026-12-21) | `rain/water.js` | mutter `clutter/clutter/clutter-actor.h` and `.c`; gnome-shell `js/ui/layout.js` | yes | yes |
-| St `background-image` from a file URI, `background-size: contain`; `GdkPixbuf` in Shell's own process, as Shell's `notificationDaemon.js` imports it (2026-12-21) | `rain/water.js` | gnome-shell `src/st/st-theme.c`, `st-theme-node.c`, `js/ui/notificationDaemon.js` | yes | yes |
+| An actor is turned before it's scaled (`clutter_actor_real_apply_transform`), which the drops' mesh copies; `clip-to-allocation` also bounds what an effect on the actor covers (2026-12-21; the drops were actors, moved by `set_translation`, until 2026-12-23) | `rain/water.js`, `rain/mesh.js` | mutter `clutter/clutter/clutter-actor.h` and `.c` | yes | yes |
+| `GdkPixbuf` in Shell's own process, as Shell's `notificationDaemon.js` imports it (2026-12-21) | `rain/water.js` | gnome-shell `js/ui/notificationDaemon.js` | yes | yes |
+| An actor drawing a mesh: `vfunc_paint`, which Clutter calls after `paint_node` for every actor (`clutter_actor_continue_paint`); the paint context's `get_framebuffer()`; `Cogl.AttributeBuffer.new` (from bytes), `Cogl.Attribute.new` with `cogl_position_in` and `cogl_tex_coord0_in`, `Cogl.AttributeType.FLOAT`, `Cogl.Primitive.new_with_attributes`, `Cogl.VerticesMode.TRIANGLES`, `primitive.draw(framebuffer, pipeline)`; `Cogl.Pipeline.new`, `set_layer_texture`. Not `clutter_paint_node_add_primitive`, left out of introspection (`skip`). Run on 50.1 only (2026-12-23) | `rain/water.js` | mutter `clutter/clutter/clutter-actor.h` and `.c`, `clutter-paint-context.c`, `clutter-paint-node.c`; `cogl/cogl/cogl-attribute-buffer.h` and `.c`, `cogl-attribute.h` and `.c`, `cogl-primitive.h` and `.c`, `cogl-pipeline.h`, `cogl-pipeline-layer-state.h`, `cogl-types.h`; the same public signatures and annotations in 50.0, 50.1 and 51.0 | yes | yes |
 
 n/c: not checked. ran: not checked in source, but works in practice. gone: removed in
 that version. old API: present, but not the one used. The gnome-session XML was read on
@@ -385,6 +400,8 @@ its main branch, not a release tag.
 | Design study `design/rain.html` (third version, after the look pass) | The rain simulated drop by drop, one sprite a drop as the extension's actors will be, with trails and smudges, into a water layer that the glass shader turns into water over the garden worked out for every pixel (plan decision 11). Its defaults are the owner's third tuning (2026-12-21). Runs in a browser with no console errors at 30 frames a second, the simulation 0.3 to 0.9 ms a step (2026-12-21, Chromium in Claude's browser pane; all seven layouts). Trail pieces and smudges a monitor: about 420, at most 543 in 4 simulated minutes; in the hardest gust about 570, at most 648. The garden's faint vertical seams between tree trunks are gone in 24 gardens measured. Contrast with the defaults, one garden, 64 readings over the day, 45 % shade: the font Clock lowest 7.1:1 (time) and 6.4:1 (date); wiped in the fog 1.0:1 at the lowest, 1.1:1 typically. Earlier versions are in the history (362a51a for the first) |
 | Rain (milestone 4): `modules/rain/`, `lineup.js`, `context/sun.js`, `host.js` | Built 2026-12-21. Unit-tested: the budgets in the hardest rain, critical runners never slowing, one step for every monitor's copy, the light through five kinds of day, the alternation, the fallbacks, and the same shader, settings, light and drops as the design study. Every new API is checked in the sources (table above). In a nested GNOME 50.1 window (1280×800) it runs with the Clock for 90 seconds, starts in about 30 ms, takes 1 to 2 ms of JavaScript for each drawing, and leaves nothing behind; in a headless session with two 1080p monitors, one garden and one rain cross the seam with no step in brightness there (screenshot). The smoke test, without its second-monitor part, passes in a headless 50.1 session on this desktop's graphics: the Aurora, then the Rain, then the Aurora after re-enabling. On the owner's two 4K screens (GNOME 50.1) it ran for 90 seconds without errors, but with hitches of up to 126 ms; two causes were found and fixed (research, "The module itself, and hitches"), and on the same screens it now draws 30 frames a second on every one, with no gap over 50 ms after the first 10 seconds. In the saver itself, in the same session, the backgrounds took turns as expected and the look was generally good (owner, 2026-12-21); the seam, the Clock over the Rain, hot-plug and reduced motion weren't noted one by one (tests 35, 36, 38 and 39). Not yet run: on a GNOME 51 desktop, or with sun times GNOME knows (the owner's desktop answers that it doesn't) |
 | The beat and the overlay's top actor (`context/beat.js`, `context/frame.js`, `host.js`, `overlay.js`), 2026-12-22 | Unit-tested against a fake host that times updates as Mutter 50 does, including its skip ahead and an update run at once: even steps at 120 Hz with long steps, timer lateness, rate changes, a monitor leaving, a stall, and nothing left once stopped (83 tests in all). Headless on two 4K screens: no errors, 30 steps a second, nothing left behind; a pick finds the top actor on both monitors, and screenshots of a frozen Rain with and without it are identical. In the owner's session (GNOME 50.1, two 4K screens at 120 Hz and a 60 Hz mirror): Shell at 11% of a core with the Aurora and 32% with the Rain (81% and 102% with timelines), frames 4 refreshes apart 92 to 99% of the time, the pointer pick down from 22% of Shell's main thread to 1.2%. Not yet run: the smoke test's pick check in CI, or on a GNOME 51 desktop |
+| The drops as one mesh (`rain/mesh.js`, `rain/water.js`, `drops.png`), 2026-12-23 | A unit test puts every drop where Clutter put its actor before, to 0.002 pixels, including running and turned drops, with the same drops left out as off the monitor; it fails if the turn or the squash is wrong. Each square of `drops.png` is the old drop image byte for byte, and a unit test checks their edges are clear (85 tests in all). Headless on two 4K screens: no errors, 30 steps a second of about 3 ms, Shell at 14 to 15% of a core (26 to 29% with an actor a drop, measured through the spike at about the same time after the start), the picture as expected (screenshot), nothing left behind; the smoke test's Rain check, repeated there, passes. In the owner's session, through the drops spike (GNOME 50.1, two 4K screens at 120 Hz and a 60 Hz mirror): Shell at 34 to 36% of a core with an actor a drop and 22 to 25% with the mesh, painting 140 to 161 ms a second down to 57 to 69, and the owner couldn't tell the two apart side by side. Not yet run: the extension's own mesh in the owner's session, the smoke test in CI, or a GNOME 51 desktop |
+| Drops spike `spikes/drops/` | Throwaway; lint and the rules check pass. Run headless (its keys through a virtual keyboard, the measure key, enabling and disabling it as an extension) and once in the owner's session (2026-12-23). Headless it leaves nothing of its own |
 | Ticks spike `spikes/ticks/` | Throwaway; lint and the rules check pass. Run headless and three times in the owner's session (2026-12-22), leaving nothing of its own |
 | Rain spike `spikes/rain/` | Throwaway; lint and the rules check pass (2026-12-21). Until 2026-12-21 it ran the design study's code, in a nested session and on the owner's two 4K screens (GNOME 50.1): with the study as tuned, in its hardest gust and filled to 800 pieces, 30 frames a second on every screen; a key or click stopped it once, early, as it should; and after the change to `install.sh` and `uninstall.sh`, a new install stayed off at login until enabled, twice. Results in the research notes, "The spike for C" to "Trails and smudges as one actor". It now measures the extension's own Rain: run in a nested window, in a headless session and twice in the owner's own, leaving nothing of its own |
 | Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's checks for both layers and shader errors, first ran in run 50434062397 (2026-12-18), and all six jobs passed. The second-monitor step (milestone 4) passes on both since run 50538379726 (2026-12-19); the run before it failed while installing Mutter's test library, which the script now finds from the installed libmutter With the Rain (run 50761669852, 2026-12-21) lint, unit, schema and pack passed. On 50.1 and 51.0 the smoke test itself passed too: only the Aurora shows there, as drawing is in software, and the Rain drew on its own small actor with no shader error, its first run on 51.0. Both Shell jobs still failed: the test now takes over 30 seconds, by when Shell's test helper has left (`src/shell-perf-helper.c`), and Shell exits with status 1 when it can't ask the helper to leave. Run 50563063829's first try failed the same way after a 22-second stall. `smoke.js` now tells Shell not to ask, and all six jobs pass (run 50762626167, 2026-12-21) |

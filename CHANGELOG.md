@@ -57,6 +57,10 @@ second monitor added and removed (2026-12-19).
     evenly frames reach your screens while the saver shows.
   - Unit tests for the beat, against a stand-in that times updates as Mutter does. The
     smoke test checks that a pick on any monitor finds the overlay's top actor.
+  - A throwaway spike, `spikes/drops/`, that shows the Rain's drops drawn two ways side
+    by side on your screens, and measures Shell's CPU each way.
+  - A unit test puts each drop of the mesh where its actor used to be. The smoke test
+    counts the Rain's drops in the mesh.
   - `tools/nested.sh` explains how to try spanning: add monitors from the nested
     window's menu (Monitors → Add monitor).
 
@@ -71,6 +75,10 @@ second monitor added and removed (2026-12-19).
   - The Clock keeps one monitor's speed, so it takes longer to cross.
   - Monitors up to 16:9 look as before.
 - Roadmap: rain on a window moved into milestone 4, now "Spanning and Rain".
+- The Rain draws all the drops on a screen as one mesh, instead of one actor a drop. It
+  looks the same, and on two 4K screens GNOME Shell takes about a third less of a core:
+  35% to 23% in a side-by-side on the owner's screens.
+  - The nine drop images are one image now, `drops.png`.
 
 ### Fixed
 

@@ -12,7 +12,8 @@ import {test, ok, equal, same, near} from './harness.js';
 import {GARDEN, GLASS, CODE, DECLARATIONS, UNIFORMS} from '../../extension/modules/rain/shader.js';
 import {SETTINGS, SHADER_SETTINGS} from '../../extension/modules/rain/settings.js';
 import {LIGHTS, lightAt} from '../../extension/modules/rain/light.js';
-import {makeRain, TURNS} from '../../extension/modules/rain/drops.js';
+import {makeRain, SETTLE, SHAPES, TURNS} from '../../extension/modules/rain/drops.js';
+import {DROP_COLUMNS, EDGE, FLOATS, writeDrops} from '../../extension/modules/rain/mesh.js';
 import {USUAL_SUN} from '../../extension/lib/context/sun.js';
 import {mulberry32} from '../../extension/lib/timebase.js';
 import {rainImages} from '../../tools/rain-images.js';
@@ -206,7 +207,89 @@ test('rain: drops cross from one monitor to the next; the units follow the prima
     equal(right.x, left.w, 'side by side in units too');
 });
 
+/* ---------- the drops' mesh ---------- */
+
+// Where Clutter put a drop's actor before the mesh (water.js until 2026-12-23): a 64-pixel
+// square at (-32, -32), its pivot in the middle, moved to the drop, scaled and turned.
+// Clutter's matrix for it, applied to points as rows: the pivot to the origin, turn,
+// scale, then to the drop (clutter-actor.c, clutter_actor_real_apply_transform, 50.0 and
+// 51.0). The order was checked against Clutter's own get_abs_allocation_vertices() on
+// 50.1, headless: the same to 0.003 pixels.
+function actorCorners(rain, d, view) {
+    const BASE = 64, LAND = 0.06, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const spread = 1 + SETTINGS.spread * Math.exp(-d.age / LAND);
+    const half = rain.radiusOf(d.m) * spread * rain.unit / EDGE, long = rain.longOf(d.m);
+    const x = d.x * rain.unit - view.x, y = d.y * rain.unit - view.y, s = 2 * half / BASE;
+    let sx, sy, degrees;
+    if (d.running) {
+        const fast = 1 + 0.4 * rain.fastOf(d.vy);
+        [sx, sy, degrees] = [s / Math.sqrt(fast), s * fast * long, 0];
+    } else {
+        const sag = (1 + 0.12 * clamp(d.m / SETTINGS.runMass, 0, 1)) * long;
+        const squash = 1 + d.squash * Math.exp(-d.squashAge / SETTLE);
+        [sx, sy, degrees] = [s * d.stretch * squash, s / d.stretch * sag / Math.sqrt(squash), d.turn * 180 / Math.PI];
+    }
+    const a = degrees * Math.PI / 180;
+    const turn = [[Math.cos(a), Math.sin(a)], [-Math.sin(a), Math.cos(a)]];   // a row times this
+    const inside = x + half * long * 1.6 > 0 && x - half * long * 1.6 < view.width &&
+        y + half * long * 1.6 > 0 && y - half * long * 1.6 < view.height;
+    const corners = [[0, 0], [BASE, 0], [BASE, BASE], [0, BASE]].map(([u, v]) => {
+        const p = [u - BASE / 2, v - BASE / 2];
+        const r = [p[0] * turn[0][0] + p[1] * turn[1][0], p[0] * turn[0][1] + p[1] * turn[1][1]];
+        // The allocation's origin, the pivot and the translation: -32 + 32 + x.
+        return [r[0] * sx + x, r[1] * sy + y];
+    });
+    return {inside, corners, image: d.running ? SHAPES : d.shape};
+}
+
+test('rain: the mesh puts each drop where its actor was, and only those that show', () => {
+    const rain = rainOn(two, {seed: 5, settings: {runners: 12}});
+    run(rain, 30);
+    const kinds = {running: 0, turned: 0};
+    for (const view of two) {
+        const mesh = {data: new Float32Array(FLOATS), vertices: 0}; // too small: it grows
+        writeDrops(mesh, rain, view);
+        let v = 0;
+        for (const d of rain.sim.drops) {
+            const {inside, corners, image} = actorCorners(rain, d, view);
+            if (!inside)
+                continue;
+            kinds.running += d.running ? 1 : 0;
+            kinds.turned += !d.running && Math.abs(d.turn) > 0.1 ? 1 : 0;
+            const cell = [image % DROP_COLUMNS, Math.floor(image / DROP_COLUMNS)];
+            const rows = Math.ceil((SHAPES + 1) / DROP_COLUMNS);
+            // Two triangles: top left, top right, bottom right; top left, bottom right,
+            // bottom left.
+            for (const k of [0, 1, 2, 0, 2, 3]) {
+                const at = v++ * FLOATS;
+                near(mesh.data[at], corners[k][0], 2e-3, `x of corner ${k}`);
+                near(mesh.data[at + 1], corners[k][1], 2e-3, `y of corner ${k}`);
+                near(mesh.data[at + 2], (cell[0] + (k === 1 || k === 2 ? 1 : 0)) / DROP_COLUMNS, 1e-6, 'u');
+                near(mesh.data[at + 3], (cell[1] + (k >= 2 ? 1 : 0)) / rows, 1e-6, 'v');
+            }
+        }
+        equal(mesh.vertices, v, 'vertices: six a drop that shows, no others');
+        ok(v / 6 > 100, `${v / 6} drops on the monitor at ${view.x}`);
+    }
+    ok(kinds.running > 3 && kinds.turned > 50, `${kinds.running} running and ${kinds.turned} turned drops checked`);
+});
+
 /* ---------- images ---------- */
+
+test('rain: in drops.png, every drop\'s square has clear edges, so no drop shows a neighbour', () => {
+    const image = GdkPixbuf.Pixbuf.new_from_file('extension/modules/rain/images/drops.png');
+    const pixels = image.get_pixels(), stride = image.get_rowstride(), cell = image.get_width() / DROP_COLUMNS;
+    equal(image.get_height(), cell * Math.ceil((SHAPES + 1) / DROP_COLUMNS), 'rows');
+    let most = 0;
+    for (let y = 0; y < image.get_height(); y++) {
+        for (let x = 0; x < image.get_width(); x++) {
+            const u = x % cell, v = y % cell;
+            if (Math.min(u, v, cell - 1 - u, cell - 1 - v) < 4)
+                most = Math.max(most, pixels[y * stride + x * 4 + 3]);
+        }
+    }
+    equal(most, 0, 'the most alpha within 4 pixels of a square\'s edge');
+});
 
 test('rain: the images in the extension are the ones tools/rain-images.js makes', () => {
     for (const {name, width, height, data} of rainImages()) {

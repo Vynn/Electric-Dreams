@@ -1,0 +1,7 @@
+{
+  "uuid": "electric-dreams-drops-spike@vynn.github.io",
+  "name": "Electric Dreams drops spike",
+  "description": "Throwaway side-by-side of two ways to draw the Rain's drops, from the Electric Dreams repository. Covers every monitor when enabled, until Esc. Not for release.",
+  "shell-version": ["50", "51"],
+  "url": "https://github.com/Vynn/Electric-Dreams"
+}

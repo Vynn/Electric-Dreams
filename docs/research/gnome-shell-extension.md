@@ -414,7 +414,8 @@ Analysis:
 - An actor a piece costs too much to paint, whatever its size: every actor is painted
   separately, once for each view, and the mirrored output adds a view. One actor with
   many rectangles doesn't have that cost, so the drops stay one actor each and
-  everything under them is drawn by one.
+  everything under them is drawn by one. (Until 2026-12-23: the drops are one mesh now,
+  "The drops as one mesh".)
 - The budgets that hold, per monitor: 375 drops, 20 of them running, 800 trail pieces
   and smudges together. (20 runners was measured on 2026-12-20, with 200 pieces; with
   the new drawing, at most 5.)
@@ -520,6 +521,77 @@ and 51.0 (`clutter/clutter/clutter-frame-clock.c`, `clutter-pick-stack.c`).
 What's left in the Rain: its JavaScript step (42% of the main thread), drawing (16%) and
 the graphics driver (14%).
 
+## The drops as one mesh (2026-12-23)
+
+Measured headless on two 4K screens at 120 Hz on the owner's computer (GNOME 50.1; the
+headless session draws on the graphics card, not in software: its driver was loaded),
+and in the owner's own session with `spikes/drops/`. The APIs are read from Mutter's source at 50.0, 50.1 and
+51.0.
+
+**Where the Rain's step goes.** Headless, seed fixed, from 20 to 60 seconds in, both
+monitors together: 3.8 ms a step (longest 16). The simulation 1.3 ms, posing the
+drop actors 1.0, smudges and spots 0.9, trails 0.5. Each monitor painted about 350
+trail and smudge rectangles and about 380 drop actors; of those actors only about 17
+changed a step. From JavaScript, `Clutter.ActorBox.init()` costs about 1.65 µs a call
+(it returns the box, which GJS wraps each time) and `init_rect()` about 0.38 µs, but
+`init_rect()` adds the width in single precision, so 43 % of random 4K boxes differ in
+an edge's last bit (`clutter/clutter/clutter-actor-box.c`).
+
+**Painting the drops cost the most.** Headless, hiding the drops' actors took the paint
+from 2.0 ms to 0.6 ms a monitor a frame, and Shell from 26 % of a core to 17 %. A
+profile of 1,000 samples in the owner's session (paint 16 % of Shell's time) had
+suggested less.
+
+**Drawing them another way**, from JavaScript:
+
+- `clutter_paint_node_add_primitive()` is marked `(skip)`, so a paint node can't take a
+  mesh (`clutter/clutter/clutter-paint-node.c`).
+- An actor can override `paint()`, which Clutter calls for every actor after
+  `paint_node()` (`clutter_actor_continue_paint`, `clutter/clutter/clutter-actor.c`),
+  and draw there with `cogl_primitive_draw()` into
+  `clutter_paint_context_get_framebuffer()`. The mesh comes from
+  `cogl_attribute_buffer_new()` (bytes), `cogl_attribute_new()` with
+  `cogl_position_in` and `cogl_tex_coord0_in`, and
+  `cogl_primitive_new_with_attributes()` (`cogl/cogl/`). The public signatures and
+  annotations are the same in 50.0, 50.1 and 51.0. Run on 50.1 only.
+- The other ways, measured headless: a transform node a drop costs about 12 µs a drop to
+  build from JavaScript, about 4.5 ms a monitor a frame, more than it would save. A
+  plain `Clutter.Actor` a drop with a shared `Clutter.TextureContent` painted slower than
+  the St widgets (2.6 to 2.8 ms a monitor a frame, against 2.0 to 2.2).
+
+| Headless, two 4K screens | Shell, % of a core | Paint a monitor a frame |
+| --- | --- | --- |
+| An St widget a drop (the builds until now) | 26 to 29 | 2.0 to 2.2 ms |
+| The drops hidden, their actors still posed | 17 | 0.6 to 0.7 ms |
+| A first mesh, the hidden actors still posed | 20 | 0.7 to 0.8 ms |
+| The spike's mesh (`spikes/drops/`, its measure key) | 17 | about 0.85 ms |
+| The extension's own mesh, 40 to 70 s in | 14 to 15 | not measured |
+
+**The picture.** Screenshots of the frozen Rain, both screens, 16.6 million pixels:
+
+- A mesh built from the actors' own positions differed in 1,097 pixels at night,
+  single ones at drop edges, the largest by 26 of 255. The mesh's corners matched Clutter's own
+  (`get_abs_allocation_vertices()`) to 0.003 pixels.
+- The mesh as built, each drop placed exactly on every step, differed in 121,960 pixels
+  by day (98,587 at night), inside drops and at their edges: the largest by 85, 47 pixels by more than
+  32. The actors moved only past a tenth of a pixel, 2 % of their size or a degree, so
+  most of the difference is that.
+- At 4× zoom the two look the same.
+
+**In the owner's session** (2026-12-23, the drops spike: one way on each 4K screen, then
+the measure key twice): Shell at 36 and 34 % of a core with an actor a drop, 25 and 22 %
+with the mesh; painting 140 to 161 ms a second, then 57 to 69, for 90 frames a second
+over the three outputs. The owner couldn't tell the two apart side by side. Building the
+mesh took 0.15 to 0.19 ms a monitor a step.
+
+Analysis: every actor is painted separately on every frame and every view, and an St
+widget also paints its theme node; one mesh draws all the drops in one call. Headless,
+the first monitor painted in a frame took nearly all the paint time, which looks like a
+wait for the GPU there; so paint was compared over all monitors together.
+
+Not verified yet: the extension's own mesh in the owner's session, and any of it on a
+GNOME 51 desktop.
+
 ## Sources
 
 - Review guidelines: https://gjs.guide/extensions/review-guidelines/review-guidelines.html
@@ -534,6 +606,7 @@ the graphics driver (14%).
 - Clutter.KeyframeTransition: https://mutter.gnome.org/clutter/class.KeyframeTransition.html
 - Frame clocks per monitor: https://blogs.gnome.org/shell-dev/2020/07/02/splitting-up-the-frame-clock/
 - Mutter's frame clock and pick stack, 50.0 and 51.0: https://github.com/GNOME/mutter/blob/51.0/clutter/clutter/clutter-frame-clock.c, https://github.com/GNOME/mutter/blob/51.0/clutter/clutter/clutter-pick-stack.c
+- Meshes from an actor, 50.0, 50.1 and 51.0 (`clutter/clutter/clutter-paint-node.c`, `clutter-actor.c`, `clutter-paint-context.c`, `clutter-actor-box.c`; `cogl/cogl/cogl-primitive.h` and `.c`, `cogl-attribute.h` and `.c`, `cogl-attribute-buffer.h` and `.c`, `cogl-pipeline.h`, `cogl-pipeline-layer-state.h`, `cogl-types.h`): https://github.com/GNOME/mutter/tree/50.1/cogl/cogl and https://github.com/GNOME/mutter/tree/51.0/clutter/clutter
 - "Screensavers" extension review: https://extensions.gnome.org/review/76192
 - Mutter at 50.0 and 51.0 (`src/meta/meta-backend.h`, `cogl/cogl/meson.build`, `cogl/cogl/cogl-offscreen.h`, `cogl-texture-2d.h`, `cogl-framebuffer.h`, `cogl/cogl/driver/gl/cogl-pipeline-fragend-glsl.c`, `clutter/clutter/clutter-offscreen-effect.h` and `.c`, `clutter-shader-effect.c`, `clutter-texture-content.h`): https://github.com/GNOME/mutter/tree/50.0 and https://github.com/GNOME/mutter/tree/51.0
 - GNOME Shell at 50.0 and 51.0 (`js/ui/main.js`, `js/ui/scripting.js`, `src/shell-screenshot.h`; `js/ui/dash.js` and `src/shell-glsl-effect.c` at 50.0 only): https://github.com/GNOME/gnome-shell/tree/50.0 and https://github.com/GNOME/gnome-shell/tree/51.0
