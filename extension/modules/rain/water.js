@@ -104,6 +104,12 @@ class ElectricDreamsRainStrokes extends Clutter.Actor {
 // 50.0 and 51.0). So this draws in paint(), which Clutter calls for every actor after
 // paint_node() (clutter-actor.c, clutter_actor_continue_paint), straight into the
 // paint context's framebuffer.
+//
+// The mesh goes into one buffer, made once and filled again every step; it's only made
+// anew when the mesh needs more room. A new buffer every step kept about 80 MB more of
+// Shell's memory, headless on two 4K screens (docs/research, "The drops as one mesh").
+const STRIDE = FLOATS * 4; // bytes a vertex
+
 const Drops = GObject.registerClass(
 class ElectricDreamsRainDrops extends Clutter.Actor {
     _init(params) {
@@ -111,7 +117,7 @@ class ElectricDreamsRainDrops extends Clutter.Actor {
         this._pipeline = Cogl.Pipeline.new(coglContext());
         this._pipeline.set_layer_texture(0, loadImage('drops.png'));
         this._mesh = makeMesh();
-        this._primitive = null;
+        this._clearBuffer();
     }
 
     /**
@@ -122,25 +128,43 @@ class ElectricDreamsRainDrops extends Clutter.Actor {
      */
     update(rain, view) {
         writeDrops(this._mesh, rain, view);
-        const {data, vertices} = this._mesh, stride = FLOATS * 4; // bytes a vertex
-        this._primitive = null;
+        const {data, vertices} = this._mesh;
+        if (this._room !== data.byteLength)
+            this._makeBuffer(data.byteLength);
         if (vertices) {
-            const buffer = Cogl.AttributeBuffer.new(coglContext(), new Uint8Array(data.buffer, 0, vertices * stride));
-            this._primitive = Cogl.Primitive.new_with_attributes(Cogl.VerticesMode.TRIANGLES, vertices, [
-                Cogl.Attribute.new(buffer, 'cogl_position_in', stride, 0, 2, Cogl.AttributeType.FLOAT),
-                Cogl.Attribute.new(buffer, 'cogl_tex_coord0_in', stride, 8, 2, Cogl.AttributeType.FLOAT),
-            ]);
+            const bytes = vertices * STRIDE;
+            this._buffer.set_data(0, new Uint8Array(data.buffer, 0, bytes), bytes);
         }
+        this._primitive.set_n_vertices(vertices);
+        this._vertices = vertices;
         this.queue_redraw();
+    }
+
+    // A buffer of `bytes`, marked as one that changes often, and the primitive that reads
+    // it: a position and an image coordinate a vertex, as mesh.js writes them.
+    _makeBuffer(bytes) {
+        this._buffer = Cogl.AttributeBuffer.new_with_size(coglContext(), bytes);
+        this._buffer.set_update_hint(Cogl.BufferUpdateHint.DYNAMIC);
+        this._primitive = Cogl.Primitive.new_with_attributes(Cogl.VerticesMode.TRIANGLES, 0, [
+            Cogl.Attribute.new(this._buffer, 'cogl_position_in', STRIDE, 0, 2, Cogl.AttributeType.FLOAT),
+            Cogl.Attribute.new(this._buffer, 'cogl_tex_coord0_in', STRIDE, 8, 2, Cogl.AttributeType.FLOAT),
+        ]);
+        this._room = bytes;
+    }
+
+    _clearBuffer() {
+        this._buffer = this._primitive = null;
+        this._room = this._vertices = 0;
     }
 
     // Lets go of the mesh.
     clear() {
-        this._primitive = null;
+        this._clearBuffer();
     }
 
     vfunc_paint(paintContext) {
-        this._primitive?.draw(paintContext.get_framebuffer(), this._pipeline);
+        if (this._vertices)
+            this._primitive.draw(paintContext.get_framebuffer(), this._pipeline);
     }
 });
 

@@ -79,6 +79,8 @@ second monitor added and removed (2026-12-19).
   looks the same, and on two 4K screens GNOME Shell takes about a third less of a core:
   35% to 23% in a side-by-side on the owner's screens.
   - The nine drop images are one image now, `drops.png`.
+  - Each screen fills one buffer for its drops again every step. A new buffer every
+    step held on to about 80 MB more of Shell's memory than one actor a drop did.
 
 ### Fixed
 

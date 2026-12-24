@@ -589,8 +589,42 @@ widget also paints its theme node; one mesh draws all the drops in one call. Hea
 the first monitor painted in a frame took nearly all the paint time, which looks like a
 wait for the GPU there; so paint was compared over all monitors together.
 
-Not verified yet: the extension's own mesh in the owner's session, and any of it on a
-GNOME 51 desktop.
+**The extension's own mesh in the owner's session** (2026-12-23, 17:12 to 20:00,
+`2049107`, a recorder reading `/proc` every 5 s): no errors in the journal. Shell at 13
+to 15 % of a core in the first minute (dry glass), 24 % over the first ten minutes, 27 to
+28 % in the last hour. Its memory went from 599 MB to 888 in the first ten minutes and
+988 by the end (its own data, `RssAnon`, 297 to 682), and stayed at 950 to 974 after
+the show. A virtual machine used about 2.3 cores throughout. A 3¾-hour Rain run on
+2026-12-21, with an actor a drop, had grown about 110 MB and came back near its start
+some time after the show.
+
+**Memory, headless** (2026-12-24; each time 135 s of Rain with a full garbage collection
+at 90 s, then teardown and another collection; Shell's own data):
+
+| Headless, two 4K screens | 50 to 70 s in | Kept after teardown |
+| --- | --- | --- |
+| An actor a drop (`ac158f4`) | +39 MB | +102 MB |
+| A new mesh buffer every step (`2049107`) | +128 MB | +181 MB |
+| One buffer a monitor, filled every step | +79 MB | +104 MB |
+
+A full collection freed about 10 MB each time, so the extra memory wasn't waiting for the
+collector. Each monitor now makes one buffer, `cogl_attribute_buffer_new_with_size()`
+marked `COGL_BUFFER_UPDATE_HINT_DYNAMIC`, fills it every step with
+`cogl_buffer_set_data()` and sets `cogl_primitive_set_n_vertices()`; it makes a new one
+only when the mesh needs more room (`cogl/cogl/cogl-buffer.h` and `.c`,
+`cogl-primitive.h` and `.c`, the same in 50.0, 50.1 and 51.0). `set_data()`'s bytes
+have no length in the introspection data; GJS passes a `Uint8Array`, and the size goes in
+on its own. The same frozen frame, drawn from the one buffer and from a new buffer,
+differed in 0 pixels (in 355,448 with no drops). Shell at 13.8 to 14.8 % of a core.
+
+Analysis: the rise of about 1 MB a second in the first minutes is the same with an actor
+a drop, so it isn't the mesh; the Rain starts on dry glass and fills in over minutes. Why
+a new buffer a step held on to memory isn't known; the graphics driver keeping freed
+buffers is a guess.
+
+Not verified yet: one buffer a monitor in the owner's session; whether the slow rise over
+hours (about 100 MB and 4 points of a core in 2.6 hours) happened with an actor a drop
+too; any of it on a GNOME 51 desktop.
 
 ## Sources
 
@@ -606,7 +640,7 @@ GNOME 51 desktop.
 - Clutter.KeyframeTransition: https://mutter.gnome.org/clutter/class.KeyframeTransition.html
 - Frame clocks per monitor: https://blogs.gnome.org/shell-dev/2020/07/02/splitting-up-the-frame-clock/
 - Mutter's frame clock and pick stack, 50.0 and 51.0: https://github.com/GNOME/mutter/blob/51.0/clutter/clutter/clutter-frame-clock.c, https://github.com/GNOME/mutter/blob/51.0/clutter/clutter/clutter-pick-stack.c
-- Meshes from an actor, 50.0, 50.1 and 51.0 (`clutter/clutter/clutter-paint-node.c`, `clutter-actor.c`, `clutter-paint-context.c`, `clutter-actor-box.c`; `cogl/cogl/cogl-primitive.h` and `.c`, `cogl-attribute.h` and `.c`, `cogl-attribute-buffer.h` and `.c`, `cogl-pipeline.h`, `cogl-pipeline-layer-state.h`, `cogl-types.h`): https://github.com/GNOME/mutter/tree/50.1/cogl/cogl and https://github.com/GNOME/mutter/tree/51.0/clutter/clutter
+- Meshes from an actor, 50.0, 50.1 and 51.0 (`clutter/clutter/clutter-paint-node.c`, `clutter-actor.c`, `clutter-paint-context.c`, `clutter-actor-box.c`; `cogl/cogl/cogl-primitive.h` and `.c`, `cogl-attribute.h` and `.c`, `cogl-attribute-buffer.h` and `.c`, `cogl-buffer.h` and `.c`, `cogl-pipeline.h`, `cogl-pipeline-layer-state.h`, `cogl-types.h`): https://github.com/GNOME/mutter/tree/50.1/cogl/cogl and https://github.com/GNOME/mutter/tree/51.0/clutter/clutter
 - "Screensavers" extension review: https://extensions.gnome.org/review/76192
 - Mutter at 50.0 and 51.0 (`src/meta/meta-backend.h`, `cogl/cogl/meson.build`, `cogl/cogl/cogl-offscreen.h`, `cogl-texture-2d.h`, `cogl-framebuffer.h`, `cogl/cogl/driver/gl/cogl-pipeline-fragend-glsl.c`, `clutter/clutter/clutter-offscreen-effect.h` and `.c`, `clutter-shader-effect.c`, `clutter-texture-content.h`): https://github.com/GNOME/mutter/tree/50.0 and https://github.com/GNOME/mutter/tree/51.0
 - GNOME Shell at 50.0 and 51.0 (`js/ui/main.js`, `js/ui/scripting.js`, `src/shell-screenshot.h`; `js/ui/dash.js` and `src/shell-glsl-effect.c` at 50.0 only): https://github.com/GNOME/gnome-shell/tree/50.0 and https://github.com/GNOME/gnome-shell/tree/51.0
