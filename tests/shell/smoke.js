@@ -7,10 +7,10 @@
 //
 // Checks, in order: the saver appears after the idle delay, with the Aurora background
 // and the Clock face on every monitor; a second monitor of another size, added while it
-// shows, gets both layers too, a pick on either finds the overlay's empty top actor, and
-// the picture fades back in; removing that monitor
-// leaves one again; activity closes it; the next time it shows, the background is the
-// Rain, or the Aurora again where drawing isn't hardware-accelerated, as in CI; disabling
+// shows, gets both layers too and the picture fades back in, and then a pick on either
+// finds the overlay's empty top actor; removing that monitor leaves one again; activity
+// closes it; the next time it shows, the background is the Rain, or the Aurora again
+// where drawing isn't hardware-accelerated, as in CI; disabling
 // the extension while it shows tears everything down; enabling it again works, from the
 // Aurora. run-shell-test.sh also fails the run if a shader fails to compile.
 // Last, since the saver leaves the Rain out in CI: the extension's own Rain module, run by
@@ -52,14 +52,22 @@ function monitorActors() {
     return overlay.get_children().filter(a => a.style_class === 'electric-dreams-monitor');
 }
 
-// Whether a pick in the middle of every monitor finds the overlay's empty actor on top
-// (lib/overlay.js), which keeps Clutter from working through every actor under it.
-// clutter_stage_get_actor_at_pos, the same in 50.0, 50.1 and 51.0.
-function pickFindsTop() {
+// What a pick in the middle of every monitor finds. ok: the overlay's empty actor on
+// top (lib/overlay.js) on all of them, which keeps Clutter from working through every
+// actor under it. found and box, for the log: what each pick found, and the top actor's
+// box. clutter_stage_get_actor_at_pos, the same in 50.0, 50.1 and 51.0.
+function pickTop() {
     const overlay = Main.layoutManager.uiGroup.get_children().find(a => a.name === OVERLAY_NAME);
     const top = overlay.get_last_child();
-    return Main.layoutManager.monitors.every(m => global.stage.get_actor_at_pos(
-        Clutter.PickMode.REACTIVE, m.x + m.width / 2, m.y + m.height / 2) === top);
+    const found = Main.layoutManager.monitors.map(m => global.stage.get_actor_at_pos(
+        Clutter.PickMode.REACTIVE, m.x + m.width / 2, m.y + m.height / 2));
+    const name = a => {
+        if (a === top)
+            return 'the top actor';
+        return a ? [a.constructor.name, a.name, a.style_class].filter(Boolean).join(' ') : 'nothing';
+    };
+    const box = top.get_allocation_box();
+    return {ok: found.every(a => a === top), found: found.map(name), box: [box.x1, box.y1, box.x2, box.y2]};
 }
 
 // The module layers on each monitor actor of the overlay (see lib/scene.js and
@@ -197,11 +205,16 @@ export async function run() {
     const two = moduleLayers();
     console.log(`smoke: layers on each monitor: ${JSON.stringify(two)}`);
     check('Aurora and Clock on both monitors', two.length === 2 && bothLayers(two, 'aurora'));
-    check('a pick on either monitor finds the empty actor on top', pickFindsTop());
     check('the picture fades back in', slotOpacities().some(o => o < 255));
     // The fade is 1.2 s; 2.4 s with reduced motion.
     await Scripting.sleep(3000);
     check('the picture is fully back', slotOpacities().every(o => o === 255));
+    // Only now: right after the monitor was added, the pick missed the top actor on both
+    // versions (CI run 51719124737), probably before Clutter had laid out and drawn with
+    // it. Shell picks for the pointer after a drawn frame, which is what this checks.
+    const pick = pickTop();
+    console.log(`smoke: a pick in each monitor's middle finds ${JSON.stringify(pick.found)}; the top actor's box ${JSON.stringify(pick.box)}`);
+    check('a pick on either monitor finds the empty actor on top', pick.ok);
 
     console.log('smoke: removing it again');
     changed = monitorsChanged();
