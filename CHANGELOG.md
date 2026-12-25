@@ -47,9 +47,9 @@ second monitor added and removed (2026-12-19).
       not wider.
   - A throwaway spike, `spikes/rain/`, that measures the Rain on your real monitors or in
     a nested window. Installing it again no longer starts it by itself at the next login.
-  - Unit tests for the Rain: its budgets, its light, and that the design study still has
-    the same shader, settings and drops. The images it uses are checked against the tool
-    that makes them, `tools/make-rain-images.js`.
+  - Unit tests for the Rain: its budgets, its light, that drops off the glass dry up, and
+    that the design study still has the same shader, settings and drops. The images it
+    uses are checked against the tool that makes them, `tools/make-rain-images.js`.
   - CI: the smoke test accepts the Rain as the second background where graphics are
     accelerated, and draws the Rain once on its own on both GNOME versions.
   - The plan sets the performance target: two side-by-side 4K screens.
@@ -91,6 +91,12 @@ second monitor added and removed (2026-12-19).
   - the Aurora went from 81% of a core to 11%, the Rain from 102% to 32%;
   - Clutter no longer checks every raindrop for the mouse pointer after each frame, which
     took a fifth of what was left in the Rain.
+- The Rain took more of GNOME Shell's time the longer it ran. Drops that splashed or slid
+  off the edges of the glass never dried up, about 2 a minute; after 3 hours each step
+  took twice as long. Now they dry up at once, and the step stays the same.
+- In the Rain, a big drop running at full speed could nearly stop for up to ¾ of a second,
+  about once every 3 minutes on two screens. It happened when the drop grew to full size
+  just as it caught on the glass. Now it lets go and runs on.
 - On a 12-hour clock, the Clock's path no longer jumps when the hour gains a digit
   (9:59 to 10:00).
 - Spanning: a very slight stutter along the seam while things move. Each monitor's

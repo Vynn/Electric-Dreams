@@ -177,6 +177,27 @@ test('rain: within its budgets in the hardest rain the settings allow', () => {
     }
 });
 
+// Splashes land past the edges, and drops slip or stop below the bottom (also below a
+// shorter monitor beside a taller one). Off every monitor, nothing counted them, so they
+// stayed for good: about 2 a minute, and after 3 hours the step took twice as long.
+test('rain: a clinging drop off every monitor dries up', () => {
+    const uneven = [one[0], {x: 1920, y: 0, width: 1280, height: 720}];
+    for (const monitors of [two, uneven]) {
+        const rain = rainOn(monitors, {seed: 11});
+        const on = d => rain.sim.monitors.some(m => d.x >= m.x && d.x < m.x + m.w && d.y >= m.y && d.y < m.y + m.h);
+        const off = new Set();
+        run(rain, 60, sim => {
+            for (const d of sim.drops) {
+                if (on(d))
+                    continue;
+                ok(d.running || d.dry, `clinging off the glass, at ${d.x}, ${d.y}`);
+                off.add(d);
+            }
+        });
+        ok(off.size > 20, `${off.size} drops off the glass, ${monitors[1].width} wide beside`);
+    }
+});
+
 test('rain: a drop at critical size only speeds up, and sweeps its path clear', () => {
     const rain = rainOn(one, {seed: 3, settings: {runners: 12, gusts: 0}});
     const critical = SETTINGS.crit * SETTINGS.runMass;

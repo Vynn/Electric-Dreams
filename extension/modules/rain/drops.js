@@ -308,7 +308,11 @@ export function makeRain({random, primaryHeight, settings = SETTINGS}) {
             // now and then catch on the glass for a moment; from RUN_SLOW they catch less, and
             // from settings.crit never. Only another drop it meets turns it: a veer toward that
             // drop (merge()), fading within a third of a second, then straight down again.
+            // One a merge makes critical while it's caught lets go at once: it used to stay
+            // caught, slowing almost to a stop for up to 0.75 seconds (2026-12-24).
             const s = slowing(d.m);
+            if (s === 0)
+                d.stall = 0;
             if (d.stall > 0) {
                 d.stall -= dt;
                 d.vy *= 0.5;
@@ -368,6 +372,9 @@ export function makeRain({random, primaryHeight, settings = SETTINGS}) {
         const runM = settings.runMass;
         // Within budget: the oldest small drops dry up first, then the oldest of any. Each
         // monitor keeps its clinging drops and its count of running ones for the next step.
+        // A clinging drop on no monitor dries up at once. Splashes land past the edges, and
+        // drops slip or stop below the bottom; on no budget, they used to stay for good, and
+        // after 3 hours the step took twice as long (2026-12-24).
         for (const mon of sim.monitors) {
             mon.here.length = 0;
             mon.running = 0;
@@ -376,8 +383,13 @@ export function makeRain({random, primaryHeight, settings = SETTINGS}) {
             if (d.dead || d.dry)
                 continue;
             const mon = monitorOf(d.x, d.y);
-            if (!mon)
+            if (!mon) {
+                if (!d.running) {
+                    d.dry = true;
+                    leaveSpot(d);
+                }
                 continue;
+            }
             if (d.running)
                 mon.running++;
             else

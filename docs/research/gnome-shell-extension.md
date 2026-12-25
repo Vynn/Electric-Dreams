@@ -622,9 +622,53 @@ a drop, so it isn't the mesh; the Rain starts on dry glass and fills in over min
 a new buffer a step held on to memory isn't known; the graphics driver keeping freed
 buffers is a guess.
 
-Not verified yet: one buffer a monitor in the owner's session; whether the slow rise over
-hours (about 100 MB and 4 points of a core in 2.6 hours) happened with an actor a drop
-too; any of it on a GNOME 51 desktop.
+Not verified yet: one buffer a monitor in the owner's session; any of it on a GNOME 51
+desktop. The slow rise over hours (about 100 MB and 4 points of a core in 2.6 hours) is
+in the next section.
+
+## Rain: the slow rise over hours (2026-12-24)
+
+**Method.** The simulation alone, in GJS with no Shell: 3 hours of rain time on two 4K
+monitors, 30 steps a second as the extension takes them, seed 12345, writing both
+monitors' meshes each step. A step's time is the simulation and both meshes.
+
+| Rain time | Step, before | Step, fixed | Drops, before | Drops, fixed |
+| --- | --- | --- | --- | --- |
+| 1 min | 1.08 ms | 1.03 ms | 774 | 761 |
+| 1 h | 1.45 ms | 1.13 ms | 889 | 745 |
+| 2 h | 1.65 ms | 1.21 ms | 993 | 747 |
+| 3 h | 2.02 ms | 1.17 ms | 1,103 | 749 |
+
+**Cause.** Before the fix, the clinging drops counted on the monitors' budgets stayed at
+about 370 each; the extra drops were on no monitor. The step that dries drops to keep a
+monitor within its budget skipped them, so nothing ever dried them. After 30 minutes there
+were 78:
+- 49 above the top, 10 past the left, 3 past the right: small, splashed past the edge
+  by rain landing near it;
+- 16 below the bottom, larger (30.7 on average, in the simulation's units of water):
+  analysis, slipped or stopped there; not traced one by one.
+
+Their mean age was about 14 minutes. 21 were near enough an edge to partly show. It has
+been so since the Rain was built (`a89f6da`), with an actor a drop too.
+
+**Fix.** A clinging drop on no monitor dries up at once, leaving a clear spot like any
+drop that dries. A unit test runs a minute of rain on two equal monitors and on a 1080p
+beside a 720p one, and no drop may cling off the glass; before the fix it failed within
+about 3 seconds.
+
+**A second fix the first turned up.** The fix changed the random sequence, and a unit test
+then caught a critical drop slowing down. A running drop can catch on the glass in the
+same step a merge makes it critical; it stayed caught, halving its speed every step, for
+up to 0.75 s. Now a critical drop lets go at once. At the default settings on two 4K
+monitors, over 3 runs of 20 minutes: 22 critical drops slowed before, none after.
+
+Analysis: 0.9 ms more a step, 30 steps a second, is about 3 points of a core, close to
+the 4 points Shell gained in the owner's session. It doesn't explain Shell's memory: the
+extra drops are small objects, under a megabyte in all, and the simulation's own process
+grew 4 MB less over the 3 hours once fixed.
+
+Not verified yet: the fix in Shell, headless or in the owner's session; why Shell's
+memory rises over hours.
 
 ## Sources
 
