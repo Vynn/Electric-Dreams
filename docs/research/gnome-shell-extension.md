@@ -624,7 +624,7 @@ buffers is a guess.
 
 Not verified yet: one buffer a monitor in the owner's session; any of it on a GNOME 51
 desktop. The slow rise over hours (about 100 MB and 4 points of a core in 2.6 hours) is
-in the next section.
+in the next section; what causes the memory part is in the one on the graphics driver.
 
 ## Rain: the slow rise over hours (2026-12-24)
 
@@ -668,7 +668,57 @@ extra drops are small objects, under a megabyte in all, and the simulation's own
 grew 4 MB less over the 3 hours once fixed.
 
 Not verified yet: the fix in Shell, headless or in the owner's session; why Shell's
-memory rises over hours.
+memory rises over hours (found since: see the section on the graphics driver).
+
+## Shell's memory over hours: the graphics driver (2026-12-27)
+
+**Finding.** The steady rise is in NVIDIA's graphics driver, 620.73.04, not in Shell or
+the extension. Most times a GL context is made current on a different surface, the driver
+adds a 16-byte record to an array that it never trims or frees. Mutter does that for each
+monitor on every frame it draws (analysis, from the call stack), so with two or more
+monitors Shell grows whenever anything keeps redrawing. The saver only makes it faster:
+it redraws every monitor 30 times a second for as long as it shows.
+
+**Method.**
+- **Headless Shell**, with virtual monitors, for 3 hours: no steady rise.
+- **A reader run as root** in the owner's session, reading Shell's memory only. One block
+  held all the growth: an array of {start, end} pairs of wall-clock times in nanoseconds.
+  Beside it was a {pointer, length, capacity} header, and the array grew by half each
+  time it filled.
+- **A hardware watchpoint on the array's length** (gdb, attached for 2 s while a video
+  played). 3 of 3 writes came from the driver's `libnvidia-eglcore.so.620.73.04`, called
+  through `eglMakeCurrent` from Cogl, on Shell's main thread. Shell paused for 0.01 to
+  0.02 s at each stop and kept running.
+- **A Python script with no GNOME**, using one context on the GPU.
+  - Switching between two surfaces adds 12 to 16 bytes a call, written by the same driver
+    instruction.
+  - Using the same surface every call adds nothing.
+  - `eglTerminate` doesn't give the memory back.
+
+| Where | Records | Memory |
+| --- | --- | --- |
+| Shell, redrawing all the time (saver, animation) | about 180 a second | about 10 MB an hour |
+| Shell, playing a video | about 510 a second | about 30 MB an hour |
+| Shell, idle desktop | about 6 a minute | almost none |
+| Shell after 46 hours in the owner's session | 23.8 million | about 380 MB |
+| Script, two surfaces in turn | 0.7 to 1 a call | 12 to 16 bytes a call, 57 to 75 MB in 5 million calls |
+| Script, one surface | none | none |
+
+Analysis: the record spans follow how heavy a frame is to draw: about 4 µs for the
+desktop, 12 to 156 µs for the Aurora and 741 µs for the Rain. That suggests GPU timing.
+The driver's bookkeeping also holds a value of −60 s, like a one-minute window, yet the
+oldest record dated from the start of the session, 28 hours before the reading. The
+script gave the same result after a restart on a newer kernel (2026-12-28).
+
+Not reported to NVIDIA yet: that waits for a retest on the next driver Ubuntu ships.
+
+**Not verified yet:**
+- other driver versions: 620.85.02 is out, and its notes
+  [say little](https://phoronix.com/news/NVIDIA-620.85.02-Linux) ("minor bug fixes");
+- one monitor (analysis: one surface, nothing to switch);
+- a GNOME 51 desktop;
+- the one-off jumps in Shell's own heap, +158 MB in the first show and +59 MB at 03:00,
+  which then levelled off.
 
 ## Sources
 

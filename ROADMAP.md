@@ -72,7 +72,9 @@ day. Spanning is built first, so the Rain spans from the start. Spanning was bui
 unit-tested on 2026-12-18. On 2026-12-19 it looked right in a nested session with three
 monitors and on a desktop with two, and passed CI with a second monitor added and
 removed. A slight stutter along the seam, seen that day, is much reduced since the
-monitors' copies share their frame times.
+monitors' copies share their frame times. Shell's memory grows over hours with two or
+more monitors on NVIDIA's driver 620.73.04; the leak is in the driver (known issue in
+the README).
 
 - [x] Design study: the span over several monitor layouts, including mixed sizes
 - [x] Span by default: one Aurora field across all monitors, one Clock drifting across

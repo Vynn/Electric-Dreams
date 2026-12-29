@@ -64,6 +64,21 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/electric-dreams@vynn
 
 To remove it: `tools/uninstall-dev.sh`.
 
+## Known issue: GNOME Shell's memory with NVIDIA's driver
+
+With NVIDIA's graphics driver 620.73.04 and two or more monitors, GNOME Shell's memory
+grows by about 10 MB an hour while anything on screen keeps moving: the saver, a video,
+an animation. The driver keeps small records as Shell switches from drawing one monitor
+to the next, and never lets go of them. Logging out and back in gives the memory back.
+
+The saver makes it easier to notice, because for now it runs until you touch the keyboard
+or mouse: over 8 hours, Shell grows by about 65 to 80 MB. From milestone 5 the saver
+hands over to GNOME's screen blanking after 30 minutes.
+
+It was reproduced without GNOME, so the leak is in the driver. With one monitor it
+probably doesn't happen; that hasn't been tested. Details are in the
+[research notes](docs/research/gnome-shell-extension.md).
+
 ## Documents
 
 | Document | What's in it |

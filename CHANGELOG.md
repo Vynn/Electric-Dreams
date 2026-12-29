@@ -108,6 +108,12 @@ second monitor added and removed (2026-12-19).
   its picture. Before, they ran once more on parts already gone, and the log got
   "already disposed" errors.
 
+### Known issues
+
+- With NVIDIA's graphics driver 620.73.04 and more than one monitor, GNOME Shell's memory
+  grows by about 10 MB an hour while the saver shows, or while anything else keeps the
+  screens moving. The leak is in the driver, not the extension; see the README.
+
 ## 0.3.0 (2026-12-18)
 
 Milestone 3: the Clock over an Aurora background, the first real saver. Works in a
