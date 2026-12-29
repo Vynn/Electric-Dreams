@@ -5,25 +5,24 @@ covers every monitor with slow, animated modules (a clock, a drifting colour fie
 disc of turning rings) and gets out of the way on any key, click or pointer movement.
 After a set run time it hands over to GNOME's own screen blanking and lock.
 
-**Status:** pre-release. Current version: 0.3.0, the Clock over an Aurora background
-(milestone 3). On every monitor it shows a large clock drifting over a slowly moving,
-colour-blending background, and hides the pointer. It runs until you touch the keyboard
-or mouse: there is no time limit, so while it shows, GNOME doesn't blank the screen.
+**Status:** pre-release. Current version: 0.4.0, Spanning and Rain (milestone 4). One
+picture covers all your monitors, with a large clock drifting over it and across the
+seams, and the mouse pointer is hidden. Two backgrounds take turns, a different one each
+time the saver starts:
 
-It works in a nested and a real GNOME 50.1 session, and passes an automated test on
-GNOME 50.1 and 51.0. It hasn't been seen on a GNOME 51 desktop yet, and some manual
-tests (disabling while it shows, locking, hot-plug, the clock format, reduced motion)
-haven't been run.
+- **The Aurora:** slowly moving, blending colours.
+- **The Rain:** a garden behind a rainy window, lit by the time of day. It needs
+  hardware-accelerated graphics; without them, the Aurora always shows.
 
-The code on `main` is ahead of that release: one picture across all monitors, with the
-Clock drifting over the seams (milestone 4). It works in a nested session and on a
-desktop with two monitors, and passes the automated test with a second monitor added
-and removed.
+It runs until you touch the keyboard or mouse: there is no time limit, so while it shows,
+GNOME doesn't blank the screen.
 
-A second background, the Rain, joins the Aurora: a garden behind a rainy window, lit by
-the time of day. The two take turns, a different one each time the saver starts. The Rain
-needs hardware-accelerated graphics; without them, the Aurora always shows. It keeps 30
-frames a second on a desktop with two 4K screens.
+It works on a GNOME 50.1 desktop with two 4K screens, where it keeps 30 frames a second
+and has run overnight. It passes an automated test on GNOME 50.1 and 51.0, but hasn't been
+seen on a GNOME 51 desktop yet. Some things haven't been tried by hand in this version:
+locking the screen or changing monitors while it shows, monitors of different sizes or
+heights, the clock format, and reduced motion. Fixes for anything found there will come in
+0.4.1.
 
 ## Supported GNOME versions
 

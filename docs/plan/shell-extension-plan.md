@@ -1,7 +1,7 @@
 # Plan: Electric Dreams as a GNOME Shell extension
 
-Status: approved. Milestone 3 (the Clock over an Aurora background) is released as
-0.3.0. See ROADMAP.md. Revised 2026-12-18: a saver is now layers (a background, a face
+Status: approved. Milestone 4 (Spanning and Rain) is released as 0.4.0. See
+ROADMAP.md. Revised 2026-12-18: a saver is now layers (a background, a face
 over it), and the milestones after 3 were reordered.
 Targets: GNOME Shell 50 and 51 (Ubuntu 26.04 ships 50).
 Background: [../research/gnome-shell-extension.md](../research/gnome-shell-extension.md).

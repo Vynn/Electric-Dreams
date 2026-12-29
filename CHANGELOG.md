@@ -1,10 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-29)
 
-Milestone 4, in progress: one picture across all monitors. Built 2026-12-18. Works in a
-nested session with three monitors and on a desktop with two, and passes CI with a
-second monitor added and removed (2026-12-19).
+Milestone 4: one picture across all your monitors, and the Rain, a second background.
+Works on a GNOME 50.1 desktop with two 4K screens, and passes CI on GNOME 50.1 and 51.0.
 
 ### Added
 

@@ -63,7 +63,7 @@ motion; not yet seen on a GNOME 51 desktop.
 - [x] CI: shaders compile on 50 and 51. Whether they draw correctly with software
       rendering is the open question from the CI plan; until then, checked by hand
 
-## Milestone 4: Spanning and Rain, 0.4.0 (not released)
+## Milestone 4: Spanning and Rain, 0.4.0 (released 2026-12-29)
 
 All monitors show one picture by default, instead of a copy on each, and a second
 background joins the Aurora: rain on a window. Spanning was decided on 2026-12-18, with
@@ -75,6 +75,9 @@ removed. A slight stutter along the seam, seen that day, is much reduced since t
 monitors' copies share their frame times. Shell's memory grows over hours with two or
 more monitors on NVIDIA's driver 620.73.04; the leak is in the driver (known issue in
 the README).
+
+Released with some tests by hand still to do, among them the two open items below. Fixes
+for anything they find will come in 0.4.1.
 
 - [x] Design study: the span over several monitor layouts, including mixed sizes
 - [x] Span by default: one Aurora field across all monitors, one Clock drifting across

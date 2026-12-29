@@ -1,9 +1,9 @@
 # Development
 
-How the project is laid out, built and tested, and how the extension works. Milestone 3
-(the Clock over Aurora) is released as 0.3.0: it works in GNOME 50.1 sessions, nested
-and real, and passes CI on 50.1 and 51.0. See "Verification status" for how far each
-part is checked.
+How the project is laid out, built and tested, and how the extension works. Milestone 4
+(Spanning and Rain) is released as 0.4.0: it works in GNOME 50.1 sessions, nested and
+real, and passes CI on 50.1 and 51.0. See "Verification status" for how far each part is
+checked.
 
 ## Folder layout
 
@@ -407,7 +407,7 @@ its main branch, not a release tag.
 | Ticks spike `spikes/ticks/` | Throwaway; lint and the rules check pass. Run headless and three times in the owner's session (2026-12-22), leaving nothing of its own |
 | Rain spike `spikes/rain/` | Throwaway; lint and the rules check pass (2026-12-21). Until 2026-12-21 it ran the design study's code, in a nested session and on the owner's two 4K screens (GNOME 50.1): with the study as tuned, in its hardest gust and filled to 800 pieces, 30 frames a second on every screen; a key or click stopped it once, early, as it should; and after the change to `install.sh` and `uninstall.sh`, a new install stayed off at login until enabled, twice. Results in the research notes, "The spike for C" to "Trails and smudges as one actor". It now measures the extension's own Rain: run in a nested window, in a headless session and twice in the owner's own, leaving nothing of its own |
 | Smoke test and CI workflow | All four jobs (schema, pack, shell-50, shell-51) pass on GitHub since run 50084937744 (2026-12-17), including the 0.2.0 release commit (run 50201106907). The first two runs failed in Shell's startup, before the extension loaded; see the [CI plan](plan/ci-plan.md)'s trial notes. The lint and unit jobs, and the smoke test's checks for both layers and shader errors, first ran in run 50434062397 (2026-12-18), and all six jobs passed. The second-monitor step (milestone 4) passes on both since run 50538379726 (2026-12-19); the run before it failed while installing Mutter's test library, which the script now finds from the installed libmutter. With the Rain (run 50761669852, 2026-12-21) lint, unit, schema and pack passed. On 50.1 and 51.0 the smoke test itself passed too: only the Aurora shows there, as drawing is in software, and the Rain drew on its own small actor with no shader error, its first run on 51.0. Both Shell jobs still failed: the test now takes over 30 seconds, by when Shell's test helper has left (`src/shell-perf-helper.c`), and Shell exits with status 1 when it can't ask the helper to leave. Run 50563063829's first try failed the same way after a 22-second stall. `smoke.js` now tells Shell not to ask, and all six jobs pass (run 50762626167, 2026-12-21). The pick check failed on both when it ran right after the second monitor was added (run 51719124737); moved after the fade, all six jobs pass (run 51720202151, 2026-12-25) |
-| `tools/check-version.sh` | Passes on the repo at 0.2.0 and 0.3.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
+| `tools/check-version.sh` | Passes on the repo at 0.2.0, 0.3.0 and 0.4.0. Fails as intended for a different README version, a missing `version-name`, and a roadmap date that differs from the changelog's; passes for a patch version (0.2.1) and with an "Unreleased" section on top. Checked here on copies of the files (2026-12-17). Passes in CI since run 50201106907 (2026-12-17) |
 | `tools/nested.sh` | Works on GNOME 50.1 (2026-12-16); the throwaway home is removed when the window closes. Monitors added from the window's menu show in windows of their own (owner, 2026-12-19) |
 | `tools/install-dev.sh`, `uninstall-dev.sh` | Work on GNOME 50.1 in the real session (owner, 2026-12-17) |
 | Prototype | All 11 browser tests pass (`prototype/tests/index.html`, served over local HTTP) when the browser pane is on screen, checked 2026-12-16. The context-dispose test fails when the pane is off screen (its first frame callback doesn't come within 60 ms). Opening from `file://` not rechecked |
