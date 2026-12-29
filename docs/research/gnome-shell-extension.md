@@ -622,9 +622,10 @@ a drop, so it isn't the mesh; the Rain starts on dry glass and fills in over min
 a new buffer a step held on to memory isn't known; the graphics driver keeping freed
 buffers is a guess.
 
-Not verified yet: one buffer a monitor in the owner's session; any of it on a GNOME 51
-desktop. The slow rise over hours (about 100 MB and 4 points of a core in 2.6 hours) is
-in the next section; what causes the memory part is in the one on the graphics driver.
+Not verified yet: any of it on a GNOME 51 desktop. One buffer a monitor has since run in
+the owner's session (next section). The slow rise over hours (about 100 MB and 4 points
+of a core in 2.6 hours) is in the next section; what causes the memory part is in the one
+on the graphics driver.
 
 ## Rain: the slow rise over hours (2026-12-24)
 
@@ -667,8 +668,27 @@ the 4 points Shell gained in the owner's session. It doesn't explain Shell's mem
 extra drops are small objects, under a megabyte in all, and the simulation's own process
 grew 4 MB less over the 3 hours once fixed.
 
-Not verified yet: the fix in Shell, headless or in the owner's session; why Shell's
-memory rises over hours (found since: see the section on the graphics driver).
+**In the owner's session** (2026-12-25 and 26, `9daf304`, a recorder reading `/proc`; two
+4K screens at 120 Hz and a 60 Hz mirror):
+
+| Rain | Length | Shell, share of a core |
+| --- | --- | --- |
+| Before the fix, 2026-12-23 | 2 h 48 min | 24 %, then 27 to 28 % in the last hour |
+| Fixed, 2026-12-25 | 3 h 39 min | 24.3 % at the start, 25.6 % at the end |
+| Fixed, overnight to 2026-12-26 | at least 7 h 55 min | 24.9 to 25.2 % in every hour |
+
+Shell logged nothing during either fixed run. Its memory:
+- **First show:** 735 MB before, 987 at the end, 944 after closing. The main heap took
+  104 MB in the first 6 minutes, while the glass filled, then 54 more in small steps, and
+  stayed flat for the last 50 minutes.
+- **Overnight, in the same session:** the main heap reused what it had (11 MB more at the
+  start, one step of 58 MB five hours in, then flat). Memory outside it rose steadily by
+  65 MB, about 8 MB an hour.
+
+The figures are from notes made at the time; the recorder's own logs weren't kept. The
+steady part is the graphics driver (next section).
+
+Not verified yet: a GNOME 51 desktop.
 
 ## Shell's memory over hours: the graphics driver (2026-12-27)
 
@@ -680,7 +700,9 @@ monitors Shell grows whenever anything keeps redrawing. The saver only makes it 
 it redraws every monitor 30 times a second for as long as it shows.
 
 **Method.**
-- **Headless Shell**, with virtual monitors, for 3 hours: no steady rise.
+- **Headless Shell**, with virtual monitors, for 2 hours: no block of memory grew after
+  the first 7 minutes. An earlier 3-hour run rose by about 4 MB an hour outside the main
+  heap; that wasn't traced.
 - **A reader run as root** in the owner's session, reading Shell's memory only. One block
   held all the growth: an array of {start, end} pairs of wall-clock times in nanoseconds.
   Beside it was a {pointer, length, capacity} header, and the array grew by half each
@@ -717,8 +739,8 @@ Not reported to NVIDIA yet: that waits for a retest on the next driver Ubuntu sh
   [say little](https://phoronix.com/news/NVIDIA-620.85.02-Linux) ("minor bug fixes");
 - one monitor (analysis: one surface, nothing to switch);
 - a GNOME 51 desktop;
-- the one-off jumps in Shell's own heap, +158 MB in the first show and +59 MB at 03:00,
-  which then levelled off.
+- the one-off growth of Shell's own heap, 158 MB in the first show and 58 MB overnight,
+  which then levelled off (section above).
 
 ## Sources
 
